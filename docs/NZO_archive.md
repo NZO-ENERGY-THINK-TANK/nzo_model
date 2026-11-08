@@ -444,3 +444,42 @@
 - No notes where units are already explicit: 20_year-input, 21_year-summary, 13_tech-params (unit column), 10/11/12 (unit in header). 29_year-run-history unchanged (repeated header rows).
 - 22_year-daily fields left without a unit note (unclear): hourOfMaxDemand, hourOfMinDemand, hourOfMaxFixedOverGen, hourOfMaxNetDemand, overAvgDemand, overAvgNetDemand, expectedStorageState, expectedStorageStateDueToFixedCharging, fixedChargingPotential, requiredGasCharging, requiredGasGen, storageNetDemandReduction, storagePeakDemandReduction, storagePeakNetDemandReduction. `dfsReductionPerHour` is `TBD` (also in 31).
 - Checked offline: syntax passes on all `src/*.js`; stubbed runs over the 23 headers (25 of 26 with a note, `date` skipped), daily sample, and the 16 keyframe headers (15 with a note, `name` skipped). Not yet tested in the sheet.
+
+### 2026-11-08 — yearly_demand.csv: נוספו 4 תרחישי תחזית נגה 2026
+- נוספו ל-`data/yearly_demand.csv` 4 עמודות: `noga26_low_twh`, `noga26_medium_twh`, `noga26_high_twh`, `noga26_extreme_twh`. 28 שורות (2023–2050), 7 עמודות.
+- מקור: תחזית נגה 2026–2050 (אוגוסט 2026). 2023–2025 בפועל (76.9/80.0/80.4). 2030–2045 מטבלה 16 (מעוגל), 2050 מאיור 18. השנים שביניהן באינטרפולציה גאומטרית בכל קטע של 5 שנים.
+- בדיקה: 3 העמודות הקיימות לא השתנו (28/28 שורות זהות). אומת: 2050 = 161.3/186.8/205.8/214.3. סוף שורה LF כמו במקור.
+- `data/README.md`: נוספו תיאורי העמודות והמקור.
+- לא שונה קוד. **פתוח:** (1) להוסיף ל-`DEMAND_FORECAST_COLUMNS` 4 שמות תחזית (למשל 'Noga26 low/medium/high/extreme'); (2) להרחיב את טווח ה-hash של `10_demand-yearly` ל-`cols: 7` (data-meta.js); (3) לטעון את ה-CSV ל-`10_demand-yearly` במאסטר ולהריץ Update data hash (גרסת data חדשה); (4) לבדוק אם הנתונים המקוריים של שנת הייחוס כוללים את הרשות הפלסטינית (לפי הדוח כ-8% מהביקוש).
+
+**קומיט מוצע:** `Add Noga 2026 demand scenarios (low/medium/high/extreme) to yearly_demand.csv`
+
+### 2026-11-08 — DEMAND_FORECAST_COLUMNS: 4 תחזיות נגה 2026 + tooltip מקור לכותרות של 10_demand-yearly
+- `data-input.js`: נוספו ל-`DEMAND_FORECAST_COLUMNS` ארבעה ערכים: 'Noga26 low', 'Noga26 medium', 'Noga26 high', 'Noga26 extreme' (→ `noga26_*_twh`). שני השמות הקיימים לא שונו. נוסף `DEMAND_FORECAST_SOURCES` (מקור הנתונים לכל עמודה, לפי שם כותרת, כולל noga23).
+- `design-scheme.js`: נוספה `_writeDemandSourceNotes(ss)`, שנקראת מ-`applyDesignScheme()` וכותבת את המקור כ-note על תא הכותרת לפי שם (שאר ה-notes נשמרים). פורמט המספרים של `10_demand-yearly` הורחב מ-`B2:C29` ל-`B2:G29`.
+- הרשימות הנפתחות (`demand-forecast` ב-20, `demandForecast` בהגדרות התרחישים) נבנות מ-`DEMAND_FORECAST_COLUMNS`, ולכן מתעדכנות ב-Apply design scheme.
+- בדיקות: התאמה אחת לכל עריכה (4/4). בדיקת תחביר עברה, גם על כל קובץ וגם על כל הפרויקט מאוחד. לכל 6 עמודות ה-CSV יש מקור, וכל 6 הערכים במיפוי קיימים ב-CSV.
+- **לביצוע אצל David:** `clasp push`, טעינת `yearly_demand.csv` ל-`10_demand-yearly` (A1:G29), הרצת Apply design scheme, בחירת Noga26 medium ב-Predict Year ובדיקה, ואימות אחרי טעינה מחדש.
+- **פתוח (חוסם Sync בעותקים):** `SYNC_REQUIRED_HEADERS` של 10 נבנה מ-`DEMAND_FORECAST_COLUMNS`, ולכן Sync בעותק בלי העמודות החדשות ייעצר בבדיקת הכותרות (בלי לכתוב כלום). בנוסף, Sync מעתיק רק מ-`DATA_HASH_RANGES` (שורה 2, 3 עמודות), כך שכותרות ועמודות D:G לא מגיעות לעותקים. תיקון מוצע: טווח ה-hash של 10 משורה 1, 29 שורות, 7 עמודות, ובדיקת הכותרות בעותק המקומי מדלגת על לשוניות שהכותרת שלהן בתוך הטווח המועתק. אחרי התיקון: Update data hash במאסטר (גרסת data חדשה).
+
+**קומיט מוצע:** `Add Noga 2026 demand forecasts to DEMAND_FORECAST_COLUMNS; source notes on 10_demand-yearly headers`
+
+### 2026-11-08 — גרף עמודות של תחזיות הביקוש בלשונית 10_demand-yearly, עם תיבות סימון
+- קובץ חדש `src/demand-chart.js`: `buildDemandChart(ss)`. גרף עמודות (X = שנה, סדרה לכל תחזית ב-`DEMAND_FORECAST_COLUMNS` שקיימת בלשונית). תיבת סימון לכל תחזית ב-I5:I(4+n), שמות ב-J. הסרת הסימון מסתירה את הסדרה (נוסחאות שמחזירות NA(), כמו ב-32). מצב התיבות נשמר בבנייה מחדש.
+- נתוני הגרף ב-L1:R29 (נוסחאות), מיושרים לשורות הנתונים. לא נכתב דבר מתחת לשורה 29, כי `_readYearlyTable` קורא עד `getLastRow()` ושורה נוספת הייתה מוסיפה שנה ריקה ומפילה את `futureDemandForecast` (נמצא בבדיקת mock ותוקן לפני השמירה). מתווספות עמודות רק מימין לטבלה, אם חסרות. A:G וטווח ה-hash לא נגעים.
+- `design-scheme.js`: `applyDesignScheme()` קוראת ל-`buildDemandChart(ss)`, ולכן הגרף נבנה גם אחרי Sync. תאי תיבות הסימון הוצאו מהגנת האזהרה של הלשונית (`setUnprotectedRanges`), כדי שלחיצה לא תקפיץ אזהרה. עודכן תיאור הלשונית בטבלת הלשוניות.
+- בלי פריט תפריט חדש (לפי הקונבנציה). בונים ב-Apply design scheme.
+- בדיקות: התאמה אחת לכל עריכה. בדיקת תחביר על כל הפרויקט עברה. mock של `buildDemandChart` על ה-CSV: 6 תחזיות, 28 שורות נוסחאות (`=IF($I$5,B2,NA())` … `G29`), טווח הגרף L1:R29, הגנה הוסרה מ-I5:I10, ולא נוספו שורות.
+- **לביצוע אצל David:** `clasp push`, Apply design scheme, בדיקה שהגרף מופיע ושתיבות הסימון מסתירות ומציגות סדרות בלי אזהרת הגנה, ואימות אחרי טעינה מחדש.
+
+**קומיט מוצע:** `Add demand forecasts column chart with show/hide checkboxes to 10_demand-yearly`
+
+### 2026-11-08 — שינוי שם: 'Noga conservative' → 'Noga23 conservative', 'Noga BAU' → 'Noga23 BAU'
+- `data-input.js`: המפתחות ב-`DEMAND_FORECAST_COLUMNS` שונו (העמודות `noga23_*_twh` נשארו). נוספו `DEMAND_FORECAST_RENAMED` (שם ישן → שם חדש) ו-`demandForecastName(name)`, שממפה שם ישן ומנקה רווחים. `futureDemandForecast` משתמשת בה, ולכן ערך ישן ב-20_year-input ממשיך לעבוד.
+- `scenario-settings.js`: `REFERENCE_SCENARIO_SETTINGS.demandForecast` = 'Noga23 conservative' (אותם נתונים, הייחוס לא משתנה). `readScenarioSettings` ממפה שם ישן בטבלת ההגדרות. `createScenarioSettingsTable` כותבת את השם החדש כברירת מחדל.
+- הרשימות הנפתחות נבנות מהמפתחות, ולכן אחרי Apply design scheme יופיעו בהן רק השמות החדשים. תא עם שם ישן יסומן כלא תקין, אבל ההרצה תעבוד.
+- בדיקות: התאמה אחת לכל עריכה (6/6). תחביר על כל הפרויקט עבר. בדיקת מיפוי: שני השמות הישנים → העמודות הנכונות, ' Noga23 BAU ' → noga23_bau_twh, Noga26 ללא שינוי, שם לא מוכר → שגיאה כמו קודם.
+- **לביצוע אצל David:** `clasp push`, Apply design scheme, החלפת הערך ב-`20_year-input` (demand-forecast) ובעמודת demandForecast בטבלת ההגדרות ב-`30_scenarios-input` לשם החדש, Run reference test (צפוי PASS) ואימות אחרי טעינה מחדש.
+
+**קומיט מוצע:** `Rename Noga 2023 forecasts to Noga23 conservative/BAU (old names still accepted)`
+

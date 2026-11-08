@@ -1,8 +1,38 @@
 const SHEET_REF_YEAR_HOURLY = '12_raw-data-hourly'
 // Demand forecast names (20_year-input 'demand-forecast') -> column header in 10_demand-yearly (data/yearly_demand.csv)
 const DEMAND_FORECAST_COLUMNS = {
-  'Noga conservative': 'noga23_conservative_twh',
-  'Noga BAU': 'noga23_bau_twh'
+  'Noga23 conservative': 'noga23_conservative_twh',
+  'Noga23 BAU': 'noga23_bau_twh',
+  'Noga26 low': 'noga26_low_twh',
+  'Noga26 medium': 'noga26_medium_twh',
+  'Noga26 high': 'noga26_high_twh',
+  'Noga26 extreme': 'noga26_extreme_twh'
+};
+
+// Former forecast names (before 8.11.2026) still found in 20_year-input and in the scenario settings table: read as the new name.
+const DEMAND_FORECAST_RENAMED = {
+  'Noga conservative': 'Noga23 conservative',
+  'Noga BAU': 'Noga23 BAU'
+};
+
+/** Current forecast name for a name read from the sheet (maps former names, trims spaces). */
+function demandForecastName(name) {
+  var n = String(name === undefined || name === null ? '' : name).trim();
+  return DEMAND_FORECAST_RENAMED.hasOwnProperty(n) ? DEMAND_FORECAST_RENAMED[n] : n;
+}
+
+// Data source per column of 10_demand-yearly, shown as a note (tooltip) on the header cell by applyDesignScheme().
+const NOGA26_SOURCE = 'Noga, "Electricity demand forecast for Israel 2026-2050" (Aug 2026). ' +
+  'Total national demand incl. PA/East Jerusalem, EVs, data centers and extreme events. ' +
+  '2023-2025: actuals (fig. 1). 2030-2045: table 16 (rounded to whole TWh). 2050: fig. 18. ' +
+  'Other years: geometric interpolation within each 5-year segment (not from the report).';
+const DEMAND_FORECAST_SOURCES = {
+  'noga23_conservative_twh': 'Source: Noga 2023 forecast, conservative scenario (external sheet, tab agg_years, hourly data summed per year).',
+  'noga23_bau_twh': 'Source: Noga 2023 forecast, BAU scenario (external sheet, tab agg_years, hourly data summed per year).',
+  'noga26_low_twh': 'Source: low scenario. ' + NOGA26_SOURCE,
+  'noga26_medium_twh': 'Source: medium/conservative scenario (recommended by Noga for planning). ' + NOGA26_SOURCE,
+  'noga26_high_twh': 'Source: high scenario. ' + NOGA26_SOURCE,
+  'noga26_extreme_twh': 'Source: extreme scenario. ' + NOGA26_SOURCE
 };
 
 /**
@@ -147,6 +177,7 @@ function futureDemandForecast(forecastName) {
     var scenarioRow = readParams().filter(function(row) { return row[0] === 'demand-forecast'; })[0];
     scenario = scenarioRow ? scenarioRow[2] : undefined;
   }
+  scenario = demandForecastName(scenario);
   var demandColumn = DEMAND_FORECAST_COLUMNS[scenario];
   if (!demandColumn) {
     throw new Error("Unknown demand-forecast '" + scenario + "'. Expected one of: " + Object.keys(DEMAND_FORECAST_COLUMNS).join(', '));

@@ -28,7 +28,7 @@ const SCENARIO_SETTINGS_HEADERS = ['name', 'demandForecast', 'interestRate', 'pa
  * Values = what 20_year-input had when the reference was recorded.
  */
 const REFERENCE_SCENARIO_SETTINGS = {
-  demandForecast: 'Noga conservative',
+  demandForecast: 'Noga23 conservative',
   interestRate: 0.035, // Electricity Authority discount rate (24.10.2026; was 0.06)
   paramSet: 'NZO' // literal (not DEFAULT_PARAM_SET): file load order in Apps Script is not guaranteed
 };
@@ -67,7 +67,7 @@ function readScenarioSettings() {
     if (name === '') return;
     var where = SHEET_SCENARIO_KEYFRAMES + ' settings row ' + (SETTINGS_FIRST_ROW + i) + ' (' + name + ')';
     if (settings.hasOwnProperty(name)) throw new Error('Duplicate scenario name in ' + where);
-    var s = {demandForecast: row[1], interestRate: row[2], paramSet: String(row[3]).trim() || DEFAULT_PARAM_SET};
+    var s = {demandForecast: demandForecastName(row[1]), interestRate: row[2], paramSet: String(row[3]).trim() || DEFAULT_PARAM_SET};
     _validateScenarioSettings(s, where);
     settings[name] = s;
   });
@@ -149,7 +149,7 @@ function createScenarioSettingsTable() {
     if (names.indexOf(r[0]) === -1) names.push(r[0]);
   });
   var forecastRow = readParams().filter(function(row) { return row[0] === 'demand-forecast'; })[0];
-  var defaults = [forecastRow ? forecastRow[2] : '', SCENARIO_SETTINGS_DEFAULT_INTEREST, DEFAULT_PARAM_SET];
+  var defaults = [forecastRow ? demandForecastName(forecastRow[2]) : '', SCENARIO_SETTINGS_DEFAULT_INTEREST, DEFAULT_PARAM_SET];
   var sideByName = {};
   sideRows.forEach(function(r) { sideByName[r[0]] = r; });
   var rows = names.filter(function(n) { return !existing[n]; }).map(function(n) {

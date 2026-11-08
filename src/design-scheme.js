@@ -51,7 +51,7 @@ const DESIGN_FORMER_CALCULATED_CELLS = {};
 // Number formats. In 13_tech-params, columns I:O (change_2022..2050) hold fractions (-0.162 = a 16.2% decrease), shown as percent.
 const DESIGN_NUMBER_FORMATS = {
   '13_tech-params': [['I2:O200', '0.0%']],
-  '10_demand-yearly': [['B2:C29', '0.00']], // TWh per year
+  '10_demand-yearly': [['B2:G29', '0.00']], // TWh per year
   '11_must-run-yearly': [['B2:B29', '#,##0']], // MW
   '12_raw-data-hourly': [['F2:J8761', '#,##0'], ['L2:N8761', '#,##0'], ['K2:K8761', '0.00']] // MW; gas_share (K) is a fraction
 };
@@ -130,6 +130,8 @@ function applyDesignScheme() {
     if (!sheet) return;
     DESIGN_NUMBER_FORMATS[name].forEach(function(f) { sheet.getRange(f[0]).setNumberFormat(f[1]); });
   });
+  _writeDemandSourceNotes(ss);
+  buildDemandChart(ss);
   formatKeyframesTab();
   _applyParameterDropdowns(ss);
   var externalLinkRow = _readExternalLinkRow(ss); // read before the area is cleared
@@ -147,6 +149,20 @@ function applyDesignScheme() {
  * 'demand-forecast' = the forecasts in DEMAND_FORECAST_COLUMNS; 'predicted year' = 2023..2050.
  * The year list is built here, so no helper list in the sheet is needed.
  */
+/** Data source of each forecast column in 10_demand-yearly as a note on its header cell (DEMAND_FORECAST_SOURCES, by header name). Other notes are kept. */
+function _writeDemandSourceNotes(ss) {
+  var sheet = ss.getSheetByName(SHEET_DEMAND_INPUT);
+  if (!sheet || sheet.getLastColumn() < 1) return;
+  var headerRange = sheet.getRange(1, 1, 1, sheet.getLastColumn());
+  var headers = headerRange.getValues()[0];
+  var notes = headerRange.getNotes();
+  headers.forEach(function(h, c) {
+    var source = DEMAND_FORECAST_SOURCES[String(h).trim()];
+    if (source) notes[0][c] = source;
+  });
+  headerRange.setNotes(notes);
+}
+
 function _applyParameterDropdowns(ss) {
   var sheet = ss.getSheetByName(SHEET_PARAMETERS);
   if (!sheet) return;
@@ -277,7 +293,7 @@ const DESIGN_SHEETS_TABLE = [
     ['32_scenarios-charts', 'גרפים לכל scenario, נבנים מ-31_scenarios-yearly (ציר X: שנים): עלות מהוונת מצטברת, עלות מצטברת לפי משאב עד שנת הסיום (עמודות מוערמות), שיעור אנרגיה מתחדשת, צריכת גז מצטברת (קווים), ובעמודות: הספק פוסילי, הספק סולארי, קיבולת אגירה, צריכת גז שנתית, פליטות CO2 שנתיות והתקנות סולאריות חדשות בשנה. תיבת סימון לכל scenario מסתירה אותו מכל הגרפים, ותיבה ראשית (A3) מסמנת או מנקה את כולם. מתחת לרשימת ה-scenarios טבלת גרפים: תיבת סימון להצגה והסתרה, ומספר סדר לשינוי הסדר (הגרפים מסתדרים מחדש אחרי כל שינוי)']]},
   {title: 'משותף לשני ה-use cases', color: '#6d4c41',
    note: 'נתוני בסיס (מסונכרנים מהמאסטר)', tabs: [
-    ['10_demand-yearly', 'ביקוש שנתי (TWh) לפי תרחיש, 2023-2050. מקור: תחזית נוגה. נטען מ-data/yearly_demand.csv'],
+    ['10_demand-yearly', 'ביקוש שנתי (TWh) לפי תרחיש, 2023-2050. מקור כל תרחיש ב-note על הכותרת. נטען מ-data/yearly_demand.csv. משמאל: גרף עמודות עם תיבת סימון לכל תחזית (נבנה ב-Apply design scheme)'],
     ['11_must-run-yearly', 'קיבולת must-run (MW) לפי שנה. נטען מ-data/must_run_yearly.csv'],
     ['12_raw-data-hourly', 'נתונים שעתיים לשנת ייחוס 2023. מקור: דו"ח מצב משק החשמל. נטען מ-data/hourly_demand23.csv'],
     ['13_tech-params', 'פרמטרים לפי טכנולוגיה: עלויות (CAPEX, OPEX, דלק), אורך חיים, WACC, עלות מזהמים, מקדמי פליטה, ופרמטרים של הסימולציה (נצילות ועומק פריקה של אגירה, נצילות מימן), עם שינוי לכל שנה (change_YYYY). עמודה A, param_set, היא סט הפרמטרים: NZO (ברירת המחדל) מכיל את כל השורות, וסט אחר (למשל EA-2035, רשות החשמל) מכיל רק את השורות השונות; שורה חסרה נלקחת מ-NZO. כל scenario בוחר סט ב-paramSet, ו-Predict Year משתמש ב-NZO. נטען מ-data/tech-params.csv']]},
