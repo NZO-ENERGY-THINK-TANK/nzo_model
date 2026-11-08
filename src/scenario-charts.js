@@ -51,6 +51,7 @@ function refreshScenarioCharts() {
     SpreadsheetApp.getUi().alert('31_scenarios-yearly does not exist. Run "Run Scenarios" first.');
     return;
   }
+  formatYearStatesOutput(); // also applies the column number formats to an existing 31_scenarios-yearly
   buildScenarioCharts();
   SpreadsheetApp.setActiveSheet(ss.getSheetByName(SHEET_SCENARIO_CHARTS));
 }

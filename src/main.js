@@ -71,6 +71,7 @@ function predictYear() {
  */
 function calculateScenariosAndCosts() {
   if (!confirmOverwrite([SHEET_YEAR_STATES_OUTPUT, SHEET_SCENARIO_CHARTS])) return;
+  formatKeyframesTab(); // number formats and unit notes of the keyframes table
   var in_data = getInputData();
   var scenarios = readScenariosFromKeyframes();
   var costsDb = in_data.costsDb;

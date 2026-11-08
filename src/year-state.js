@@ -665,7 +665,94 @@ function _updateYearStateWithResults(yearState, year_summary) {
  */
 function saveYearStatesOutput(yearStates) {
   writeToSheet(SHEET_YEAR_STATES_OUTPUT, YEAR_STATE_HEADERS_WITH_COSTS, yearStates);
+  formatYearStatesOutput();
 };
+
+// Number formats of 31_scenarios-yearly, chosen by column header.
+var YEAR_STATES_FORMAT_SKIP = ['name', 'paramSet', 'lastCalculationTime']; // text and timestamp: left as they are
+var YEAR_STATES_FORMAT_PLAIN = ['year']; // no thousands separator (2026, not 2,026)
+var YEAR_STATES_FORMAT_PERCENT = ['renewableShare', 'storageEfficiency', 'storageDepthOfDischarge']; // fractions, shown as percent
+var YEAR_STATES_DECIMAL_THRESHOLD = 0.05; // a column gets one decimal only if some value differs from its rounded value by at least this
+var YEAR_STATES_DECIMAL_MAX_MAGNITUDE = 1000; // ...and only if no value in the column reaches this size (large numbers are shown without decimals)
+
+/**
+ * Sets the number format of every column in 31_scenarios-yearly by its header: thousands separator,
+ * plus one decimal only when the column holds values where the decimal matters. Safe to run again.
+ */
+function formatYearStatesOutput() {
+  var sheet = SpreadsheetApp.getActive().getSheetByName(SHEET_YEAR_STATES_OUTPUT);
+  if (!sheet) return;
+  var rowCount = sheet.getLastRow() - 1;
+  var colCount = sheet.getLastColumn();
+  if (rowCount < 1 || colCount < 1) return;
+  var headers = sheet.getRange(1, 1, 1, colCount).getValues()[0];
+  var body = sheet.getRange(2, 1, rowCount, colCount);
+  var values = body.getValues();
+  var formats = body.getNumberFormats();
+  headers.forEach(function(header, c) {
+    if (YEAR_STATES_FORMAT_SKIP.indexOf(header) >= 0) return;
+    var format;
+    if (YEAR_STATES_FORMAT_PLAIN.indexOf(header) >= 0) {
+      format = '0';
+    } else if (YEAR_STATES_FORMAT_PERCENT.indexOf(header) >= 0) {
+      format = '0.0%';
+    } else {
+      var hasNumber = false, hasFraction = false, maxMagnitude = 0;
+      for (var r = 0; r < rowCount; r++) {
+        var v = values[r][c];
+        if (typeof v !== 'number') continue;
+        hasNumber = true;
+        if (Math.abs(v) > maxMagnitude) maxMagnitude = Math.abs(v);
+        if (Math.abs(v - Math.round(v)) >= YEAR_STATES_DECIMAL_THRESHOLD) hasFraction = true;
+      }
+      if (!hasNumber) return;
+      format = (hasFraction && maxMagnitude < YEAR_STATES_DECIMAL_MAX_MAGNITUDE) ? '#,##0.0' : '#,##0';
+    }
+    for (var r2 = 0; r2 < rowCount; r2++) formats[r2][c] = format;
+  });
+  body.setNumberFormats(formats);
+  applyYearStatesUnitNotes(sheet, headers);
+}
+
+// Units of the 31_scenarios-yearly columns, shown as a note (hover tooltip) on each header cell. The header text itself stays as is,
+// because code and charts find columns by header name. Columns not listed (name, paramSet, lastCalculationTime) get no note.
+var YEAR_STATES_UNITS = (function() {
+  var units = {};
+  function add(unit, names) { names.forEach(function(n) { units[n] = unit; }); }
+  add('MW', ['solarCapacity', 'windCapacity', 'nuclearCapacity', 'wasteToEnergyCapacity', 'hydrogenImportCapacity', 'hydrogenProductionCapacity',
+    'maxGasCapacity', 'maxHydrogenUsageCapacity', 'maxGasPlusHydrogen', 'maxStorageCapacity', 'fossilCapacityWithMargin', 'maxNetDemand',
+    'newSolarCapacity', 'newWindCapacity', 'newGasCapacity', 'newHydrogenProductionCapacity', 'newGasHydrogenCapacity']);
+  add('MWh', ['storageEnergy', 'v2gEnergy', 'gasGeneration', 'solarGeneration', 'windGeneration', 'nuclearGeneration', 'wasteToEnergyGeneration',
+    'hydrogenGeneration', 'hydrogenImported', 'gasInToEnergy', 'solarInToEnergy', 'windInToEnergy', 'nuclearInToEnergy', 'wasteToEnergyInToEnergy',
+    'hydrogenStorage', 'storageUsage', 'v2gUsage', 'renewableConsumption', 'curtailedEnergy', 'missingEnergy', 'newStorageEnergy']);
+  add('% (fraction, shown as percent)', ['renewableShare', 'storageEfficiency', 'storageDepthOfDischarge']);
+  add('BCM', ['gasConsumption']);
+  add('BCM, cumulative', ['gasCummulative']);
+  add('hours per year', ['dfsHoursPerYear']);
+  add('TBD', ['dfsReductionPerHour']);
+  add('year', ['year']);
+  add('ILS', ['solarCapex', 'solarOpex', 'windCapex', 'windOpex', 'storageCapex', 'storageOpex', 'gasCapex', 'gasOpex', 'gasVarOpex', 'gasFuel',
+    'gasCo2Cost', 'gasNoxCost', 'gasSoxCost', 'gasPmxCost', 'nuclearCapex', 'nuclearOpex', 'nuclearVarOpex', 'nuclearFuel', 'wasteToEnergyCapex',
+    'wasteToEnergyOpex', 'hydrogenProductionCapex', 'hydrogenProductionOpex', 'hydrogenProductionVarOpex', 'hydrogenStorageVarOpex',
+    'hydrogenReuseCapex', 'hydrogenFuel', 'externalities', 'solarTotal', 'windTotal', 'storageTotal', 'gasTotal', 'nuclearTotal',
+    'wasteToEnergyTotal', 'hydrogenTotal', 'v2gVarOpex', 'totalCost']);
+  add('ILS, cumulative discounted (NPV)', ['externalitiesCummulativeNPV', 'gasTotalCummulativeNPV', 'solarTotalCummulativeNPV', 'windTotalCummulativeNPV',
+    'storageTotalCummulativeNPV', 'v2gTotalCummulativeNPV', 'nuclearTotalCummulativeNPV', 'wasteToEnergyTotalCummulativeNPV',
+    'hydrogenTotalCummulativeNPV', 'totalCostCummulativeNPV']);
+  add('tons', ['gasCo2', 'gasNox', 'gasSox', 'gasPmx']);
+  add('tons, cumulative', ['gasCo2Cummulative', 'gasNOXCummulative', 'gasSOXCummulative', 'gasPmxCummulative']);
+  return units;
+})();
+
+/** Writes 'Unit: ...' notes on the header cells of 31_scenarios-yearly (other notes in the row are kept). Safe to run again. */
+function applyYearStatesUnitNotes(sheet, headers) {
+  var range = sheet.getRange(1, 1, 1, headers.length);
+  var notes = range.getNotes();
+  headers.forEach(function(header, c) {
+    if (YEAR_STATES_UNITS[header]) notes[0][c] = 'Unit: ' + YEAR_STATES_UNITS[header];
+  });
+  range.setNotes(notes);
+}
 
 
 

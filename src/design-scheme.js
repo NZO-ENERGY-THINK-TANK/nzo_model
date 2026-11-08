@@ -50,7 +50,10 @@ const DESIGN_FORMER_CALCULATED_CELLS = {};
 
 // Number formats. In 13_tech-params, columns I:O (change_2022..2050) hold fractions (-0.162 = a 16.2% decrease), shown as percent.
 const DESIGN_NUMBER_FORMATS = {
-  '13_tech-params': [['I2:O200', '0.0%']]
+  '13_tech-params': [['I2:O200', '0.0%']],
+  '10_demand-yearly': [['B2:C29', '0.00']], // TWh per year
+  '11_must-run-yearly': [['B2:B29', '#,##0']], // MW
+  '12_raw-data-hourly': [['F2:J8761', '#,##0'], ['L2:N8761', '#,##0'], ['K2:K8761', '0.00']] // MW; gas_share (K) is a fraction
 };
 
 // Tab order = tab codes: documentation, 2x single year (Predict Year), 3x scenarios, 1x shared base data, system.
@@ -127,6 +130,7 @@ function applyDesignScheme() {
     if (!sheet) return;
     DESIGN_NUMBER_FORMATS[name].forEach(function(f) { sheet.getRange(f[0]).setNumberFormat(f[1]); });
   });
+  formatKeyframesTab();
   _applyParameterDropdowns(ss);
   var externalLinkRow = _readExternalLinkRow(ss); // read before the area is cleared
   _clearDocsArea(ss);

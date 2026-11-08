@@ -705,6 +705,7 @@ function saveHourlyOutput(predictedHourly, parameters) {
     }
   }
   writeToSheet(SHEET_HOURLY_PREDICTED, headers, predictedHourly);
+  formatHourlyOutput();
 }
 
 /**
@@ -721,6 +722,7 @@ function saveDailyOutput(predictedDaily, parameters) {
     headers.push(k);
   }
   writeToSheet(SHEET_DAILY_PREDICTED, headers, predictedDaily);
+  formatDailyOutput();
 }
 
 /**
@@ -755,4 +757,5 @@ function saveSummary(summary, parameters) {
   // Title row (row 1) with the simulated year. Rows from 3 down are read by the run history, so row 1 is free.
   outputSheet.getRange(1, 1).setValue('output results - year ' + parameters.currentYear).setFontWeight('bold');
   outputSheet.getRange(2, 1, 1, 3).setValues([['name', 'units', 'value']]).setFontWeight('bold').setBackground('#eeeeee');
+  formatSummaryOutput();
 }
