@@ -225,7 +225,8 @@ function buildScenarioCharts() {
       refs.forEach(function(r) { row.push('=' + r.value); });
       formulas.push(row);
     }
-    sheet.getRange(firstYearRow, dataCol, nYears, 1).setValues(years);
+    // Year column: explicit '0' format, so the X axis never shows 2,030 or 203000% (stale formats left from an earlier layout, 14.11.2026)
+    sheet.getRange(firstYearRow, dataCol, nYears, 1).setValues(years).setNumberFormat('0');
     var body = sheet.getRange(firstYearRow, dataCol + 1, nYears, names.length + refs.length);
     body.setFormulas(formulas).setNumberFormat(m.format);
     sheet.getRange(firstYearRow, dataCol, nYears, names.length + refs.length + 1).setFontColor('#666666');
