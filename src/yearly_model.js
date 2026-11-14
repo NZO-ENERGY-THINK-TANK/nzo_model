@@ -369,6 +369,24 @@ function _calculateStorageAndGasUsage(hoursPreds, daysPreds, parameters) {
     var leftToChargeV2gFromGas = Math.max(0, parameters.v2gEnergy*0.2 - v2gState - day.totalFixedOverGen);
 
     // --- INNER LOOP: HOURLY DISPATCH ---
+    // With V2G the day runs twice (14.11.2026): pass 0 without V2G discharge shows the day's real gas profile;
+    // _planV2gDischarge then spends the V2G energy on the highest gas hours; pass 1 re-runs the day with that plan
+    // and the same V2G charging. Without V2G there is a single pass (pass 1, no plan), as before.
+    var v2gPlan = null;
+    var dayStartState = {storageState: storageState, v2gState: v2gState, hydrogenStorage: parameters.hydrogenStorage,
+      leftToChargeFromGas: leftToChargeFromGas, leftToChargeFromFixed: leftToChargeFromFixed,
+      leftToChargeV2gFromGas: leftToChargeV2gFromGas};
+    var daySnapshot = Object.assign({}, day);
+    var hourSnapshots = hoursPreds.slice(i*24, (i+1)*24).map(function(x) { return Object.assign({}, x); });
+    for (var pass = (parameters.v2gEnergy > 0 ? 0 : 1); pass < 2; ++pass) {
+    if (pass === 1 && v2gPlan) {
+      storageState = dayStartState.storageState; v2gState = dayStartState.v2gState;
+      parameters.hydrogenStorage = dayStartState.hydrogenStorage;
+      leftToChargeFromGas = dayStartState.leftToChargeFromGas; leftToChargeFromFixed = dayStartState.leftToChargeFromFixed;
+      leftToChargeV2gFromGas = dayStartState.leftToChargeV2gFromGas;
+      Object.assign(day, daySnapshot);
+      for (var r = 0; r < 24; ++r) Object.assign(hoursPreds[i*24 + r], hourSnapshots[r]);
+    }
     for (var j = i*24 ; j < (i+1)*24 ; ++j) {
       var v2gCapacity=parameters.v2gEnergy*0.2// Assumption: Only 20% of EV battery energy is available for the grid
       var h = hoursPreds[j];
@@ -393,7 +411,7 @@ function _calculateStorageAndGasUsage(hoursPreds, daysPreds, parameters) {
       // only the available share (v2gCapacity = 20% of v2gEnergy). Until 14.11.2026 it charged through the stationary
       // battery's power limit up to 100% of v2gEnergy, which took the solar surplus away from the battery.
       var v2gRoom = Math.max(0, Math.min(v2gCapacity * 0.25, v2gCapacity - v2gState));
-      h.solarToV2g += Math.min(h.fixedOverGen, v2gRoom);
+      h.solarToV2g += v2gPlan ? v2gPlan.solarCharge[j - i*24] : Math.min(h.fixedOverGen, v2gRoom);
       v2gState += h.solarToV2g;
       // 2. Charge Battery from the rest of the surplus (battery power and free room only; V2G room no longer counted here)
       h.storageSolarCharge += Math.min(
@@ -424,7 +442,7 @@ function _calculateStorageAndGasUsage(hoursPreds, daysPreds, parameters) {
       // 4. Charge V2G from the grid (gas) at low-demand hours, like the battery's strategic gas charging (14.11.2026).
       // Uses only the room left under the day's average net demand after the battery's gas charging, so it does not
       // create a new peak; limited by V2G's own charging power and free room.
-      h.v2gGasCharge = Math.max(0, Math.min(
+      h.v2gGasCharge = v2gPlan ? v2gPlan.gasCharge[j - i*24] : Math.max(0, Math.min(
         Math.max(0, day.avgNetDemand - h.netDemand - h.storageGasCharge),
         leftToChargeV2gFromGas,
         v2gCapacity*0.25 - h.solarToV2g,
@@ -456,14 +474,8 @@ function _calculateStorageAndGasUsage(hoursPreds, daysPreds, parameters) {
       if (batteryLevel<0.7){
         // If battery is < 70%, slow down discharge linearly to conserve for emergencies
         h.storageDischarge=h.storageDischarge*(batteryLevel/0.7);
-          // Use V2G to compensate for the throttled battery
-          h.v2gDischarge=Math.min(
-          day.storagePeakDemandReduction * overNetDemand,
-          h.netDemand-h.storageDischarge,
-          h.fossileGen-h.storageDischarge,
-          v2gCapacity*0.25,//discharge rate equal to 1/4 from the total capacity
-          v2gState);
       }
+      // V2G discharge is planned per day (see _planV2gDischarge) and applied after hydrogen, below.
       
       // Execute Discharge
       storageState -= h.storageDischarge / parameters.storageEfficiencySqrt;
@@ -486,6 +498,14 @@ function _calculateStorageAndGasUsage(hoursPreds, daysPreds, parameters) {
       }
       else{parameters.hydrogenStorage-=gasReplaceByHydrogen }
       h.hydrogenUsage+=gasReplaceByHydrogen;
+
+      // V2G discharge: the planned amount for this hour (pass 1), within the V2G state and the remaining gas
+      if (v2gPlan) {
+        h.v2gDischarge = Math.max(0, Math.min(v2gPlan.discharge[j - i*24], v2gState, h.fossileGen));
+        v2gState -= h.v2gDischarge;
+        h.v2gUsage += h.v2gDischarge;
+        h.fossileGen -= h.v2gDischarge;
+      }
 
       if (h.fossileGen < 0) {
         Logger.log(h.fossileGen+h.storageDischarge+h.v2gDischarge)
@@ -571,12 +591,52 @@ function _calculateStorageAndGasUsage(hoursPreds, daysPreds, parameters) {
       day.v2gDischarge+=h.v2gDischarge;//new**
       day.renewableConsumption += h.wasteToEnergyGeneration+ h.solarUsage + h.windUsage+h.hydrogenUsage+h.storageDischarge+h.v2gDischarge+h.nuclearGeneration-h.storageGasCharge-h.v2gGasCharge ; 
     }// End Hourly Loop
+    if (pass === 0) {
+      var dayHours = hoursPreds.slice(i*24, (i+1)*24);
+      v2gPlan = _planV2gDischarge(
+        dayHours.map(function(x) { return x.fossileGen; }),
+        dayHours.map(function(x) { return x.solarToV2g + x.v2gGasCharge; }),
+        dayStartState.v2gState, parameters.v2gEnergy * 0.2 * 0.25);
+      v2gPlan.solarCharge = dayHours.map(function(x) { return x.solarToV2g; });
+      v2gPlan.gasCharge = dayHours.map(function(x) { return x.v2gGasCharge; });
+    }
+    }// End passes
 
     day.storageStateEnd = storageState;
     day.hydrogenStorage=parameters.hydrogenStorage;
     day.v2gStateEnd=v2gState;
     parameters.totalHydrogenStorage+=parameters.hydrogenStorage;
   }
+}
+
+/**
+ * V2G discharge plan for one day (water-filling): finds the lowest gas level L such that every hour's gas above L can be
+ * covered by V2G, within its discharge rate and the energy it holds at that hour (start state plus the day's charging so far).
+ * @param {number[]} gas - gas generation per hour from the pass without V2G discharge
+ * @param {number[]} charge - V2G charging per hour (solar + grid)
+ * @param {number} startState - V2G energy at the start of the day
+ * @param {number} rate - V2G maximum discharge per hour
+ * @return {{discharge: number[], level: number}}
+ */
+function _planV2gDischarge(gas, charge, startState, rate) {
+  function simulate(level) {
+    var state = startState, discharge = [];
+    for (var k = 0; k < gas.length; ++k) {
+      state += charge[k];
+      var d = Math.max(0, Math.min(rate, gas[k] - level, state));
+      if (gas[k] - d > level + 1e-6) return null;
+      state -= d;
+      discharge.push(d);
+    }
+    return discharge;
+  }
+  var hi = Math.max.apply(null, gas), lo = Math.max(0, hi - rate);
+  if (rate <= 0 || !(hi > 0)) return {discharge: gas.map(function() { return 0; }), level: hi};
+  for (var it = 0; it < 50 && hi - lo > 0.01; ++it) {
+    var mid = (lo + hi) / 2;
+    if (simulate(mid)) hi = mid; else lo = mid;
+  }
+  return {discharge: simulate(hi), level: hi};
 }
 
 /**
