@@ -210,19 +210,20 @@ function buildScenarioCharts() {
     }
     sheet.getRange(titleRow, dataCol).setValue('Chart data: ' + m.title + ' (formulas, do not edit)').setFontWeight('bold').setFontColor('#666666');
     var refs = m.refLines || [];
-    sheet.getRange(hdrRow, dataCol, 1, names.length + refs.length + 1).setValues([['year'].concat(snames, refs.map(function(r) { return r.label; }))]).setFontWeight('bold').setBackground('#eeeeee');
+    // Reference lines come BEFORE the scenarios: Sheets drops a series that is all #N/A (an unchecked scenario), which shifts
+    // the indexes of the series after it; with the references first their indexes (and line style) never move (14.11.2026).
+    sheet.getRange(hdrRow, dataCol, 1, names.length + refs.length + 1).setValues([['year'].concat(refs.map(function(r) { return r.label; }), snames)]).setFontWeight('bold').setBackground('#eeeeee');
     var years = [], formulas = [];
     for (var i = 0; i < nYears; i++) {
       years.push([minYear + i]);
-      var row = [];
+      var row = refs.map(function(r) { return '=' + r.value; });
       for (var j = 0; j < names.length; j++) {
-        var colLetter = _columnLetter(dataCol + 1 + j);
+        var colLetter = _columnLetter(dataCol + 1 + refs.length + j);
         var checkbox = '$A$' + (first + ordered[j]);
         var sumifs = 'SUMIFS(INDEX(' + srcName + '!$A:$ZZ,0,MATCH("' + m.column + '",' + srcName + '!$1:$1,0)),'
           + srcName + '!$A:$A,' + colLetter + '$' + hdrRow + ',' + srcName + '!$B:$B,$' + _columnLetter(dataCol) + (firstYearRow + i) + ')';
         row.push('=IF(' + checkbox + ',' + sumifs + (m.divisor !== 1 ? '/' + m.divisor : '') + ',NA())');
       }
-      refs.forEach(function(r) { row.push('=' + r.value); });
       formulas.push(row);
     }
     // Year column: explicit '0' format, so the X axis never shows 2,030 or 203000% (stale formats left from an earlier layout, 14.11.2026)
@@ -232,8 +233,8 @@ function buildScenarioCharts() {
     sheet.getRange(firstYearRow, dataCol, nYears, names.length + refs.length + 1).setFontColor('#666666');
     var seriesOpts = {};
     // In a combo chart Sheets draws only the first series as columns unless every series has an explicit type.
-    if (refs.length) for (var si = 0; si < names.length; si++) seriesOpts[si] = {type: m.type === 'column' ? 'bars' : 'line'};
-    refs.forEach(function(r, ri) { seriesOpts[names.length + ri] = {type: 'line', color: r.color, lineWidth: 2, lineDashStyle: [6, 4], pointSize: 0}; });
+    refs.forEach(function(r, ri) { seriesOpts[ri] = {type: 'line', color: r.color, lineWidth: 2, lineDashStyle: [6, 4], pointSize: 0}; });
+    if (refs.length) for (var si = 0; si < names.length; si++) seriesOpts[refs.length + si] = {type: m.type === 'column' ? 'bars' : 'line'};
 
     var chart = sheet.newChart()
       .setChartType(refs.length ? Charts.ChartType.COMBO : (m.type === 'column' ? Charts.ChartType.COLUMN : Charts.ChartType.LINE))
