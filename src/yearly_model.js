@@ -277,7 +277,7 @@ function _calculateStorageAndGasUsage(hoursPreds, daysPreds, parameters) {
   // --- INITIALIZATION ---
   // Assume storage usage starts at 50% charge to avoid "Cold Start" bias
   var storageState = 0.5*(parameters.storageEnergy + parameters.minStorageEnergy);
-  var v2gState=0.5*(parameters.v2gEnergy)
+  var v2gState=0.5*(parameters.v2gEnergy*0.2) // starts half full (of the available 20%, see v2gCapacity)
   parameters.totalHydrogenStorage=0
 
   // --- OUTER LOOP: DAILY PLANNING ---
@@ -308,10 +308,12 @@ function _calculateStorageAndGasUsage(hoursPreds, daysPreds, parameters) {
     day.fixedChargingPotential = 
       day.totalFixedOverGen * parameters.storageEfficiency;
 
-    // Estimate battery state after soaking up all free sun/wind
+    // Estimate battery state after soaking up all free sun/wind.
+    // V2G is not counted: it is a separate store that cannot cover the stationary battery's peak discharge,
+    // and counting it made the plan skip needed gas charging (raised the gas peak with large V2G, 14.11.2026).
     day.expectedStorageStateDueToFixedCharging = Math.min(
       parameters.storageEnergy,
-      storageState +v2gState+ (
+      storageState + (
         day.fixedChargingPotential * parameters.storageEfficiencySqrt
       )
     );
@@ -363,6 +365,8 @@ function _calculateStorageAndGasUsage(hoursPreds, daysPreds, parameters) {
     day.storageStateStart = storageState;
     var leftToChargeFromGas = day.requiredGasCharging;
     var leftToChargeFromFixed = day.fixedChargingPotential / parameters.storageEfficiency;
+    // V2G charging from the grid (EVs plugged in at low-demand hours): only what today's renewable surplus will not fill.
+    var leftToChargeV2gFromGas = Math.max(0, parameters.v2gEnergy*0.2 - v2gState - day.totalFixedOverGen);
 
     // --- INNER LOOP: HOURLY DISPATCH ---
     for (var j = i*24 ; j < (i+1)*24 ; ++j) {
@@ -378,23 +382,25 @@ function _calculateStorageAndGasUsage(hoursPreds, daysPreds, parameters) {
       h.v2gDischarge=0;
       h.v2gUsage=0;
       h.solarToV2g=0;
+      h.v2gGasCharge=0;
       h.storageUsage = 0;
       h.fossileGen=h.netDemand;
       
       // --- A. CHARGING LOGIC (Renewables First) ---
       
-      // 1. Charge Battery from Solar/Wind Surplus
+      // 1. Charge V2G from Solar/Wind Surplus (first priority).
+      // V2G has its own charging power, equal to its discharge rate (1/4 of the available energy per hour), and fills
+      // only the available share (v2gCapacity = 20% of v2gEnergy). Until 14.11.2026 it charged through the stationary
+      // battery's power limit up to 100% of v2gEnergy, which took the solar surplus away from the battery.
+      var v2gRoom = Math.max(0, Math.min(v2gCapacity * 0.25, v2gCapacity - v2gState));
+      h.solarToV2g += Math.min(h.fixedOverGen, v2gRoom);
+      v2gState += h.solarToV2g;
+      // 2. Charge Battery from the rest of the surplus (battery power and free room only; V2G room no longer counted here)
       h.storageSolarCharge += Math.min(
-          h.fixedOverGen, 
+          h.fixedOverGen - h.solarToV2g,
           parameters.storageCapacity,
-          (parameters.storageEnergy - storageState) / parameters.storageEfficiencySqrt+parameters.v2gEnergy- v2gState
+          (parameters.storageEnergy - storageState) / parameters.storageEfficiencySqrt
         );
-      // 2. Charge V2G (first Priority)
-      h.solarToV2g+=Math.min(
-        h.storageSolarCharge,
-        parameters.v2gEnergy-v2gState);
-      h.storageSolarCharge-=h.solarToV2g;// Correct battery charge
-      v2gState+=h.solarToV2g
 
       leftToChargeFromFixed -= h.storageSolarCharge;
       storageState += h.storageSolarCharge * parameters.storageEfficiencySqrt; //continue seach storagestate
@@ -414,6 +420,19 @@ function _calculateStorageAndGasUsage(hoursPreds, daysPreds, parameters) {
       // Accounting: "Negative Usage" = Charging
       h.storageUsage -=( h.storageSolarCharge + h.storageGasCharge)
       h.v2gUsage-=h.solarToV2g;
+
+      // 4. Charge V2G from the grid (gas) at low-demand hours, like the battery's strategic gas charging (14.11.2026).
+      // Uses only the room left under the day's average net demand after the battery's gas charging, so it does not
+      // create a new peak; limited by V2G's own charging power and free room.
+      h.v2gGasCharge = Math.max(0, Math.min(
+        Math.max(0, day.avgNetDemand - h.netDemand - h.storageGasCharge),
+        leftToChargeV2gFromGas,
+        v2gCapacity*0.25 - h.solarToV2g,
+        v2gCapacity - v2gState));
+      v2gState += h.v2gGasCharge;
+      h.fossileGen += h.v2gGasCharge;
+      leftToChargeV2gFromGas -= h.v2gGasCharge;
+      h.v2gUsage -= h.v2gGasCharge;
 
       // --- B. DISCHARGING LOGIC (Peak Shaving) ---
       
@@ -550,7 +569,7 @@ function _calculateStorageAndGasUsage(hoursPreds, daysPreds, parameters) {
       day.v2gUsage+=h.v2gDischarge;//new***
       day.storageDischarge+=h.storageDischarge//new**
       day.v2gDischarge+=h.v2gDischarge;//new**
-      day.renewableConsumption += h.wasteToEnergyGeneration+ h.solarUsage + h.windUsage+h.hydrogenUsage+h.storageDischarge+h.v2gDischarge+h.nuclearGeneration-h.storageGasCharge ; 
+      day.renewableConsumption += h.wasteToEnergyGeneration+ h.solarUsage + h.windUsage+h.hydrogenUsage+h.storageDischarge+h.v2gDischarge+h.nuclearGeneration-h.storageGasCharge-h.v2gGasCharge ; 
     }// End Hourly Loop
 
     day.storageStateEnd = storageState;
