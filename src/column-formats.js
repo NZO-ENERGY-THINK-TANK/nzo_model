@@ -30,8 +30,10 @@ function _unitMap(groups) {
 
 /**
  * Formats the columns of the table whose header is in headerRow (data below it, down to the last row of the sheet) by header name.
- * spec: {skip: [...], plain: [...], percent: [...], integer: [...], units: {header: unit}}
- *   skip = left as is; plain = '0'; percent = '0.0%'; integer = '0'; every other column gets the thousands format above.
+ * spec: {skip: [...], plain: [...], percent: [...], integer: [...], date: [...], units: {header: unit}}
+ *   skip = left as is; plain = '0'; percent = '0.0%'; integer = '0'; date = 'd/m/yyyy'; every other column gets the thousands format above.
+ * Only the columns that get a format are written: reading the formats of the whole table and writing them back turned
+ * "automatic" formats into an empty custom format (""), which hides the value (seen in the date columns, 14.11.2026).
  */
 function formatTableByHeaders(sheetName, headerRow, spec) {
   var sheet = SpreadsheetApp.getActive().getSheetByName(sheetName);
@@ -43,26 +45,25 @@ function formatTableByHeaders(sheetName, headerRow, spec) {
   var headers = headerRange.getValues()[0];
   var body = sheet.getRange(headerRow + 1, 1, rowCount, colCount);
   var values = body.getValues();
-  var formats = body.getNumberFormats();
   var notes = headerRange.getNotes();
   headers.forEach(function(header, c) {
     if (header === '') return;
     if (spec.units && spec.units[header]) notes[0][c] = 'Unit: ' + spec.units[header];
     if ((spec.skip || []).indexOf(header) >= 0) return;
     var format;
-    if ((spec.plain || []).indexOf(header) >= 0 || (spec.integer || []).indexOf(header) >= 0) format = '0';
+    if ((spec.date || []).indexOf(header) >= 0) format = 'd/m/yyyy';
+    else if ((spec.plain || []).indexOf(header) >= 0 || (spec.integer || []).indexOf(header) >= 0) format = '0';
     else if ((spec.percent || []).indexOf(header) >= 0) format = '0.0%';
     else format = _columnNumberFormat(values.map(function(row) { return row[c]; }));
     if (!format) return;
-    for (var r = 0; r < rowCount; r++) formats[r][c] = format;
+    sheet.getRange(headerRow + 1, c + 1, rowCount, 1).setNumberFormat(format);
   });
-  body.setNumberFormats(formats);
   headerRange.setNotes(notes);
 }
 
 // ---- 23_year-hourly (values are energy per hour, MWh) ----
 const HOURLY_FORMAT_SPEC = {
-  skip: ['date'],
+  date: ['date'],
   integer: ['hourOfDay', 'hourOfYear'],
   percent: ['solarCapacityFactor', 'windCapacityFactor'],
   units: _unitMap({
@@ -78,7 +79,7 @@ function formatHourlyOutput() { formatTableByHeaders(SHEET_HOURLY_PREDICTED, 1, 
 
 // ---- 22_year-daily (totals in MWh, peaks in MW). Fields not listed get a format but no unit note. ----
 const DAILY_FORMAT_SPEC = {
-  skip: ['date'],
+  date: ['date'],
   integer: ['dayOfYear', 'hourOfMaxDemand', 'hourOfMinDemand', 'hourOfMaxFixedOverGen', 'hourOfMaxNetDemand'],
   units: _unitMap({
     'MWh (daily total)': ['totalDemand', 'solarGen', 'windGeneration', 'nuclearGeneration', 'wasteToEnergyGeneration', 'totalFixedOverGen',
@@ -119,13 +120,14 @@ function formatSummaryOutput() {
   var range = sheet.getRange(firstRow, 1, rowCount, 3);
   var data = range.getValues();
   var valueRange = sheet.getRange(firstRow, 3, rowCount, 1);
-  var formats = valueRange.getNumberFormats();
+  // Cell by cell, only where a format is chosen (writing back the read formats can turn "automatic" into an empty format).
   data.forEach(function(row, i) {
     var name = row[0], unit = row[1], value = row[2];
     if (typeof value !== 'number') return;
-    if (name === 'renewableShare') formats[i][0] = '0.0%';
-    else if (unit === 'MW' || unit === 'MWh') formats[i][0] = (Math.abs(value - Math.round(value)) >= COLUMN_FORMAT_DECIMAL_THRESHOLD && Math.abs(value) < COLUMN_FORMAT_MAX_DECIMAL_MAGNITUDE) ? '#,##0.0' : '#,##0';
-    else if (unit === 'BCM') formats[i][0] = '#,##0.00';
+    var format = null;
+    if (name === 'renewableShare') format = '0.0%';
+    else if (unit === 'MW' || unit === 'MWh') format = (Math.abs(value - Math.round(value)) >= COLUMN_FORMAT_DECIMAL_THRESHOLD && Math.abs(value) < COLUMN_FORMAT_MAX_DECIMAL_MAGNITUDE) ? '#,##0.0' : '#,##0';
+    else if (unit === 'BCM') format = '#,##0.00';
+    if (format) valueRange.getCell(i + 1, 1).setNumberFormat(format);
   });
-  valueRange.setNumberFormats(formats);
 }

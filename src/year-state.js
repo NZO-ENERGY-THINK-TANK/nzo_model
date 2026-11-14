@@ -688,7 +688,7 @@ function formatYearStatesOutput() {
   var headers = sheet.getRange(1, 1, 1, colCount).getValues()[0];
   var body = sheet.getRange(2, 1, rowCount, colCount);
   var values = body.getValues();
-  var formats = body.getNumberFormats();
+  // Only the columns that get a format are written (writing back read formats can turn "automatic" into an empty format, which hides values).
   headers.forEach(function(header, c) {
     if (YEAR_STATES_FORMAT_SKIP.indexOf(header) >= 0) return;
     var format;
@@ -708,9 +708,8 @@ function formatYearStatesOutput() {
       if (!hasNumber) return;
       format = (hasFraction && maxMagnitude < YEAR_STATES_DECIMAL_MAX_MAGNITUDE) ? '#,##0.0' : '#,##0';
     }
-    for (var r2 = 0; r2 < rowCount; r2++) formats[r2][c] = format;
+    sheet.getRange(2, c + 1, rowCount, 1).setNumberFormat(format);
   });
-  body.setNumberFormats(formats);
   applyYearStatesUnitNotes(sheet, headers);
 }
 

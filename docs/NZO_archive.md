@@ -520,3 +520,36 @@
 - בדיקות: התאמה אחת. תחביר על כל הפרויקט עבר.
 - **לביצוע אצל David:** `clasp push`, Refresh scenario charts, ובדיקה שהציר מתחיל ב-0 ושהתוויות נשארו.
 
+### 2026-11-14 — 25_year-chart-annual: ציר Y עם יחידות ומפריד אלפים
+- `design-scheme.js`: נוספה `_formatAnnualChartAxis(ss)`, שנקראת מ-`applyDesignScheme()`. לכל גרף בלשונית 25 (שנבנה ידנית בגיליון ולא בקוד) מוגדרים ב-`chart.modify()` רק `vAxis.title` = 'MWh per day (maxGasGen: MW)' ו-`vAxis.format` = '#,##0'. שאר הגדרות הגרף נשמרות.
+- יחידות: לפי `DAILY_FORMAT_SPEC`, רוב הסדרות הן סכום יומי (MWh), ו-`maxGasGen` הוא שיא יומי (MW). `maxgasgen*10` הוא אותו ערך כפול 10. ציר אחד, ולכן הכותרת מציינת את החריגה.
+- דרך Apply design scheme השינוי מגיע גם לעותקים (אחרי Sync).
+- בדיקות: התאמה אחת לכל עריכה (2/2). תחביר על כל הפרויקט עבר.
+- **לביצוע אצל David:** `clasp push`, Apply design scheme, ובדיקה שהציר מוצג עם כותרת ומפריד אלפים ושהעיצוב הידני של הגרף (צבעים, סוגי סדרות) נשמר. אם משהו השתנה, Undo בגיליון ולדווח.
+
+### 2026-11-14 — גם 24_year-chart-day: יחידות בציר Y
+- `design-scheme.js`: `_formatAnnualChartAxis` הוחלפה ב-`_formatManualChartAxes(ss)` עם מפה `MANUAL_CHART_VAXIS_TITLES`: 24 → 'MWh per hour' (ערכים שעתיים מ-23_year-hourly; MWh לשעה = MW ממוצע באותה שעה), 25 → 'MWh per day (maxGasGen: MW)'. בשתיהן `vAxis.format` = '#,##0'. שאר הגדרות הגרף נשמרות.
+- בדיקות: התאמה אחת לכל עריכה (2/2). תחביר על כל הפרויקט עבר. לא נשארו הפניות לשם הישן.
+- **לביצוע אצל David:** `clasp push`, Apply design scheme, ובדיקת 24 ו-25 (כותרת ציר, מפריד אלפים, העיצוב הידני נשמר).
+
+### 2026-11-14 — הוסרה `_formatManualChartAxes` (שגיאת "Service Spreadsheets failed")
+- תקלה: Apply design scheme נכשל ב-"Exception: Service Spreadsheets failed while accessing document…". הסיבה: `chart.modify()`/`updateChart` על הגרפים הידניים ב-24/25. השגיאה עצרה את `applyDesignScheme()` לפני כתיבת התיעוד, וכך גם את סוף Sync.
+- תיקון (אפשרות 1 של David): הפונקציה, הקבוע `MANUAL_CHART_VAXIS_TITLES` והקריאה מתוך `applyDesignScheme()` הוסרו מ-`design-scheme.js`. הקוד נשמר ב-`NZO_removed_code.md`.
+- במקום זאת, הגדרה ידנית בגיליון (חד-פעמית): ב-24 כותרת ציר `MWh per hour`, ב-25 `MWh per day (maxGasGen: MW)`, ובשניהם פורמט מספרים `#,##0`.
+- בדיקות: הוסר בלוק אחד וקריאה אחת. תחביר על כל הפרויקט עבר. לא נשארו הפניות.
+- בוצע ידנית בגיליון "NZO MODEL – MASTER" (Claude, דרך הדפדפן): ב-24 כותרת ציר אנכי `MWh per hour` (מפריד האלפים כבר היה קיים), וב-25 כותרת ציר אנכי `MWh per day (maxGasGen: MW)` ופורמט `#,##0`. נשמר ב-Drive. בגרף 25 קיים גם ציר ימני, והוא לא שונה.
+- 25_year-chart-annual: המעבר מ-MWh ל-GWh בוצע ידנית בגיליון. בשורה 25, 17 נוסחאות (עמודות C–L, N, Q–T) הוחלפו ב-Find & Replace (regex, בלשונית זו בלבד) מ-`=INDEX('22_year-daily'!A2:BC366,0,MATCH(X24,…))` ל-`=ARRAYFORMULA(INDEX(…)/1000)`. לא שונו: A (date), B (dayOfYear) ו-P (`=L*10`, כלומר maxGasGen×10, שעובר ל-GW אוטומטית). פורמט C25:T389 = `#,##0.0`. כותרת הציר: `GWh per day (maxGasGen: GW)`. אומת: יום 1 totalDemand = 371.0 GWh. הכותרות בשורה 24 לא שונו, ולכן המקרא לא השתנה.
+
+### 2026-11-14 — עמודת התאריך ריקה ב-22, 23 ו-25
+- תקלה (דיווח של David): עמודת `date` ב-25 ריקה. בדיקה: הערכים קיימים (בשורת הנוסחאות 50771 = 1/1/2039), אבל בתאים ב-`22_year-daily!A` וב-`23_year-hourly!A` מוגדר פורמט מספרים מותאם ריק (""), ולכן לא מוצג כלום. 25 שולפת מ-22 ולכן גם בה העמודה ריקה.
+- סיבה משוערת: `formatTableByHeaders` (column-formats.js, 3.11) קוראת את הפורמטים הקיימים ב-`getNumberFormats()` וכותבת אותם בחזרה בכל העמודות, גם בעמודות `skip` (`date`). פורמט "אוטומטי" חוזר כ-"" ונכתב בחזרה כפורמט ריק.
+- תיקון ידני בגיליון (Claude, דרך הדפדפן): פורמט `d/m/yyyy` ל-`22_year-daily!A2:A366` ול-`23_year-hourly!A2:A8761`. ב-25 התאריכים מוצגים עכשיו (1/1/2039…).
+- פתוח, תיקון קוד מוצע (ממתין לאישור): ב-`formatTableByHeaders` לכתוב פורמט רק לעמודות שהקוד מעצב ולא לכתוב בחזרה את עמודות ה-skip, ולעמודות `date` להגדיר `d/m/yyyy` במפורש. בלי התיקון, אם הכתיבה ב-Predict Year מנקה פורמטים, הבעיה תחזור בהרצה הבאה.
+
+### 2026-11-14 — תיקון קוד: פורמט מספרים נכתב רק לעמודות שמעוצבות (ותאריך d/m/yyyy)
+- `column-formats.js`, `formatTableByHeaders`: במקום `getNumberFormats()`/`setNumberFormats()` על כל הטבלה, כל עמודה שמקבלת פורמט נכתבת בנפרד (`setNumberFormat` על העמודה). עמודות skip ועמודות בלי מספרים לא נכתבות. נוסף סוג `date` ב-spec (`d/m/yyyy`), ובמפרטים `HOURLY_FORMAT_SPEC` ו-`DAILY_FORMAT_SPEC` הוחלף `skip: ['date']` ב-`date: ['date']`.
+- `formatSummaryOutput` (21): פורמט נכתב תא-תא, רק בתאים שנקבע להם פורמט.
+- `year-state.js`, `formatYearStatesOutput` (31): אותו תיקון, כתיבה לפי עמודה בלבד.
+- בדיקות: התאמה אחת לכל עריכה (9/9). תחביר על כל הפרויקט עבר. לא נשארו `getNumberFormats`/`setNumberFormats` בשני הקבצים (רק ב-sync.js, שמעתיק פורמטים מהמאסטר כמכוון). mock של `formatTableByHeaders` עם DAILY_FORMAT_SPEC: A=d/m/yyyy, B=0, C/D=#,##0, עמודת טקסט לא נכתבה, 3 notes של יחידות.
+- **לביצוע אצל David:** `clasp push`, Predict Year, ובדיקה ש-`date` מוצג ב-22, ב-23 וב-25 ושהפורמטים האחרים לא השתנו. אחר כך Run Scenarios ובדיקה ש-31 נראה כרגיל.
+

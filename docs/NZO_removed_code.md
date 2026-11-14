@@ -1695,3 +1695,31 @@ function saveCosts(costsDb) {
   {column: 'maxNetDemand', title: 'Peak net demand (GW)', divisor: 1000, format: '0.0', type: 'column',
    refLines: [{label: 'הספק 2025 13,500 MW', value: 13.5, color: '#000000'}, {label: 'הספק 2030 19,000 MW', value: 19, color: '#000000'}]},
 ```
+
+## 2026-11-14 — `_formatManualChartAxes` (design-scheme.js) הוסרה
+סיבה: `chart.modify()` על הגרפים שנבנו ידנית ב-24/25 נכשל ב-"Exception: Service Spreadsheets failed while accessing document", ועצר את `applyDesignScheme()` (וגם את Sync). הוחלט (David, אפשרות 1): להגדיר את כותרת הציר ואת הפורמט ידנית בעורך הגרף. הוסרה גם הקריאה `_formatManualChartAxes(ss);` מתוך `applyDesignScheme()`.
+
+```js
+// 24/25: the charts are built by hand in the sheet (not by code); only their value axis is set here (title = unit, thousands separator).
+// 24_year-chart-day: hourly values from 23_year-hourly (MWh per hour = average MW in that hour).
+// 25_year-chart-annual: daily totals from 22_year-daily (MWh); maxGasGen is a daily peak (MW), maxgasgen*10 the same x10.
+const MANUAL_CHART_VAXIS_TITLES = {
+  '24_year-chart-day': 'MWh per hour',
+  '25_year-chart-annual': 'MWh per day (maxGasGen: MW)'
+};
+
+/** Value axis of the hand-built charts in 24 and 25: unit title and thousands separator. Other chart settings are kept. */
+function _formatManualChartAxes(ss) {
+  Object.keys(MANUAL_CHART_VAXIS_TITLES).forEach(function(name) {
+    var sheet = ss.getSheetByName(name);
+    if (!sheet) return;
+    sheet.getCharts().forEach(function(chart) {
+      sheet.updateChart(chart.modify()
+        .setOption('vAxis.title', MANUAL_CHART_VAXIS_TITLES[name])
+        .setOption('vAxis.format', '#,##0')
+        .build());
+    });
+  });
+}
+```
+
