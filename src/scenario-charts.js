@@ -144,14 +144,18 @@ function buildScenarioCharts() {
   var nYears = maxYear - minYear + 1;
   var srcName = "'" + SHEET_YEAR_STATES_OUTPUT + "'";
   var charts = [];
+  var deltaLabels = []; // stacked charts: custom data labels set through the Sheets API after insertion
   metrics.forEach(function(m, k) {
     var titleRow = dataRow, hdrRow = dataRow + 1, firstYearRow = dataRow + 2;
     if (m.kind === 'stacked') {
       // Scenarios down, resources across; value = last year of each scenario.
       var labels = m.series.map(function(x) { return x[1]; }).concat(['Other (DFS)']);
       var title = m.title + ', up to ' + maxYear;
+      // Delta reference: the scenario named 'Base' (any case), otherwise the first scenario in chart order.
+      var baseName = names.filter(function(n) { return String(n).trim().toLowerCase() === 'base'; })[0] || snames[0];
       sheet.getRange(titleRow, dataCol).setValue('Chart data: ' + title + ' (formulas, do not edit)').setFontWeight('bold').setFontColor('#666666');
-      sheet.getRange(hdrRow, dataCol, 1, labels.length + 1).setValues([['scenario'].concat(labels)]).setFontWeight('bold').setBackground('#eeeeee');
+      sheet.getRange(hdrRow, dataCol, 1, labels.length + 3).setValues([['scenario'].concat(labels, ['Total', 'Total / Δ vs ' + baseName])])
+        .setFontWeight('bold').setBackground('#eeeeee');
       var nameRefCol = _columnLetter(dataCol);
       var rows = [], scen = [];
       for (var i = 0; i < names.length; i++) {
@@ -163,17 +167,35 @@ function buildScenarioCharts() {
         var checkbox = '$A$' + (first + ordered[i]);
         var row = m.series.map(function(x) { return '=IF(' + checkbox + ',' + piece(x[0]) + '/' + m.divisor + ',NA())'; });
         row.push('=IF(' + checkbox + ',(' + piece(m.total) + '-' + m.series.map(function(x) { return piece(x[0]); }).join('-') + ')/' + m.divisor + ',NA())');
+        // Total (invisible line series that carries the label) and the label text: delta vs the base scenario, in chart units.
+        var baseTotal = 'SUMIFS(INDEX(' + srcName + '!$A:$ZZ,0,MATCH("' + m.total + '",' + srcName + '!$1:$1,0)),'
+          + srcName + '!$A:$A,"' + String(baseName).replace(/"/g, '""') + '",' + srcName + '!$B:$B,' + maxYear + ')';
+        row.push('=IF(' + checkbox + ',' + piece(m.total) + '/' + m.divisor + ',NA())');
+        // Label, one line (Sheets shows only the first line of a custom label): "621 (Δ -4.0)", or "625 (base)" for the base scenario.
+        row.push('=IF(' + checkbox + ',TEXT(' + piece(m.total) + '/' + m.divisor + ',"#,##0")&" ("&IF(' + nameRef + '="'
+          + String(baseName).replace(/"/g, '""') + '","base","Δ "&TEXT((' + piece(m.total) + '-' + baseTotal
+          + ')/' + m.divisor + ',"+#,##0.0;-#,##0.0;0.0"))&")","")');
         rows.push(row);
         scen.push([snames[i]]);
       }
       sheet.getRange(firstYearRow, dataCol, names.length, 1).setValues(scen);
-      sheet.getRange(firstYearRow, dataCol + 1, names.length, labels.length).setFormulas(rows).setNumberFormat(m.format);
-      sheet.getRange(firstYearRow, dataCol, names.length, labels.length + 1).setFontColor('#666666');
+      sheet.getRange(firstYearRow, dataCol + 1, names.length, labels.length + 2).setFormulas(rows).setNumberFormat(m.format);
+      sheet.getRange(firstYearRow, dataCol, names.length, labels.length + 3).setFontColor('#666666');
+      // Combo: the resources are stacked columns; 'Total' is an invisible line (not stacked) whose custom data labels show the delta.
+      var stackOpts = {};
+      for (var si = 0; si < labels.length; si++) stackOpts[si] = {type: 'bars'};
+      // A small visible point: Sheets may not draw data labels for a series with no visible points.
+      stackOpts[labels.length] = {type: 'line', lineWidth: 0, pointSize: 4, color: '#000000', visibleInLegend: false};
+      deltaLabels.push({title: title, totalCol: dataCol + labels.length + 1, labelCol: dataCol + labels.length + 2, headerRow: hdrRow});
       charts.push(sheet.newChart()
-        .setChartType(Charts.ChartType.COLUMN)
-        .addRange(sheet.getRange(hdrRow, dataCol, names.length + 1, labels.length + 1))
+        .setChartType(Charts.ChartType.COMBO)
+        .addRange(sheet.getRange(hdrRow, dataCol, names.length + 1, labels.length + 2))
         .setNumHeaders(1)
         .setOption('isStacked', true)
+        .setOption('seriesType', 'bars')
+        .setOption('series', stackOpts)
+        // Axis starts at 0: a tiny negative segment (e.g. Other (DFS)) would otherwise push the axis down to the next gridline (-250).
+        .setOption('vAxis.viewWindow.min', 0)
         .setOption('useFirstColumnAsDomain', true)
         .setOption('title', title)
         .setOption('hAxis.title', 'scenario')
@@ -252,6 +274,48 @@ function buildScenarioCharts() {
   sheet.getRange('D1:F1').setFontWeight('bold');
   sheet.setFrozenRows(1);
   SpreadsheetApp.flush();
+  deltaLabels.forEach(function(d) { _setCustomDataLabels(sheet, d.title, d.totalCol, d.labelCol, d.headerRow); });
+}
+
+/**
+ * Sets custom data labels (text from labelCol: total and delta, above the points) on the series of the chart titled `title` whose data
+ * sit in totalCol. SpreadsheetApp cannot do this, so it uses the Sheets API (Advanced Service "Sheets", appsscript.json).
+ * Best effort: on failure (service off, or called from the onEdit simple trigger, which may not use the API) the chart
+ * stays as is, without labels, and a warning is logged. Run "Refresh scenario charts" to add them.
+ */
+function _setCustomDataLabels(sheet, title, totalCol, labelCol, labelHeaderRow) {
+  var status;
+  try {
+    var ssId = sheet.getParent().getId();
+    var res = Sheets.Spreadsheets.get(ssId, {fields: 'sheets(properties.sheetId,charts(chartId,spec))'});
+    var sh = res.sheets.filter(function(x) { return x.properties.sheetId === sheet.getSheetId(); })[0];
+    var chart = (sh && sh.charts || []).filter(function(c) { return c.spec && c.spec.title === title; })[0];
+    if (!chart || !chart.spec.basicChart) throw new Error('chart not found: ' + title);
+    var target = (chart.spec.basicChart.series || []).filter(function(s) {
+      var src = s.series && s.series.sourceRange && s.series.sourceRange.sources && s.series.sourceRange.sources[0];
+      return src && src.startColumnIndex === totalCol - 1;
+    })[0];
+    if (!target) throw new Error('series not found in column ' + totalCol);
+    var labelRange = JSON.parse(JSON.stringify(target.series.sourceRange.sources[0]));
+    labelRange.startColumnIndex = labelCol - 1;
+    labelRange.endColumnIndex = labelCol;
+    target.dataLabel = {type: 'CUSTOM', placement: 'ABOVE', textFormat: {bold: true},
+      customLabelData: {sourceRange: {sources: [labelRange]}}};
+    Sheets.Spreadsheets.batchUpdate({requests: [{updateChartSpec: {chartId: chart.chartId, spec: chart.spec}}]}, ssId);
+    // Read back: was the custom label kept?
+    var after = Sheets.Spreadsheets.get(ssId, {fields: 'sheets(properties.sheetId,charts(chartId,spec.basicChart.series))'});
+    var kept = after.sheets.some(function(x) {
+      return (x.charts || []).some(function(c) {
+        return c.chartId === chart.chartId && (c.spec.basicChart.series || []).some(function(s) { return s.dataLabel && s.dataLabel.type === 'CUSTOM'; });
+      });
+    });
+    status = kept ? 'Labels set (Sheets API), ' + new Date().toISOString() : 'Sheets API accepted the update but the chart has no custom label';
+  } catch (e) {
+    status = 'Labels NOT set: ' + e;
+    console.warn('Delta labels not set on "' + title + '": ' + e);
+  }
+  // Result as a note on the label column header, so it can be checked without the execution log.
+  try { sheet.getRange(labelHeaderRow, labelCol).setNote(status); } catch (e2) { console.warn(e2); }
 }
 
 /** Called from onEdit: the master checkbox (A3) sets all scenario checkboxes to its own value; the chart controls (show/order) rebuild the layout. */

@@ -483,3 +483,40 @@
 
 **קומיט מוצע:** `Rename Noga 2023 forecasts to Noga23 conservative/BAU (old names still accepted)`
 
+### 2026-11-08 — 32_scenarios-charts: Δ מול Base (מיליארד ₪) מעל כל עמודה בגרף "Cumulative discounted cost by resource"
+- `scenario-charts.js` (בלוק stacked): נוספו לנתוני הגרף שתי עמודות: `Total` (נוסחה, NA() כשהתרחיש לא מסומן) ו-`Δ vs <base>` (טקסט: `+12.3` / `-72.0`, ובתרחיש הבסיס "base"). הבסיס הוא התרחיש ששמו Base (בלי תלות באותיות גדולות); אם אין כזה, הראשון בסדר הגרף. ההפרש מחושב מ-`totalCostCummulativeNPV` בשנה האחרונה, חלקי `m.divisor` (מיליארד).
+- הגרף הפך ל-COMBO: המשאבים הם עמודות מוערמות, ו-`Total` הוא קו בלתי נראה (lineWidth 0, pointSize 0, לא במקרא) שלא נערם, כך שהנקודה שלו יושבת בראש העמודה.
+- `_setCustomDataLabels(sheet, title, totalCol, labelCol)`: אחרי הכנסת הגרפים, דרך Sheets API (`updateChartSpec`), מוגדרות ל-`Total` תוויות CUSTOM מעל הנקודות (`ABOVE`, מודגש), שהטקסט שלהן מעמודת ה-Δ. Best effort: בכישלון הגרף נשאר בלי תוויות ונרשמת אזהרה ביומן.
+- `appsscript.json`: הופעל Advanced Service `Sheets` (v4).
+- מגבלה: סידור מחדש מ-onEdit (שינוי מספר סדר או הצגה והסתרה של גרף) רץ כטריגר פשוט, שכנראה לא מורשה לקרוא ל-API. במקרה כזה התוויות ייעלמו עד הרצה של Refresh scenario charts. הסימון וההסרה של תרחישים לא בונים מחדש, ולכן לא נוגעים בתוויות (ה-Δ של תרחיש מוסתר מתרוקן).
+- בדיקות: התאמה אחת לכל עריכה (6/6). תחביר על כל הפרויקט עבר, JSON תקין. mock של `buildScenarioCharts`: כותרות `…| Other (DFS) | Total | Δ vs Base`, 12 עמודות לשורה, COMBO, טווח של 12 עמודות (בלי עמודת הטקסט), series[10] = קו בלתי נראה. קריאת ה-API מצאה את הסדרה בעמודה O (index 14) והפנתה את התוויות לעמודה P (index 15).
+- **לביצוע אצל David:** `clasp push` (בהרצה הראשונה תופיע בקשת הרשאה מחדש), Refresh scenario charts, בדיקה שה-Δ מופיע מעל כל עמודה ושהקו לא נראה ולא נערם, ובדיקה ב-View → Executions שאין אזהרה "Delta labels not set".
+
+**קומיט מוצע:** `Show delta vs Base above each column in the cumulative cost by resource chart`
+
+### 2026-11-08 — תיקון: תווית Δ לא הופיעה. התווית מציגה עכשיו סה"כ + Δ
+- דיווח של David: התווית לא מופיעה. הסיבה לא ידועה עדיין (אין גישה לגיליון וליומן ההרצות).
+- `scenario-charts.js`: (1) טקסט התווית בשתי שורות: סה"כ (`#,##0`), ואז `Δ +12.3` (או "base"), עם CHAR(10). כותרת העמודה: `Total / Δ vs <base>`. (2) הקו הבלתי נראה מקבל pointSize 4 (שחור) במקום 0, כי Sheets אולי לא מצייר תוויות לסדרה בלי נקודות נראות. בראש כל עמודה תופיע נקודה קטנה. (3) אבחון: אחרי `updateChartSpec` הקוד קורא את הגרף בחזרה ובודק שהתווית CUSTOM נשמרה. התוצאה, הצלחה עם חותמת זמן או הודעת השגיאה, נכתבת כ-note על כותרת עמודת התווית בנתוני הגרף, כך שאפשר לראות אותה בלי יומן ההרצות.
+- בדיקות: התאמה אחת לכל עריכה (7/7). תחביר על כל הפרויקט עבר. mock: הנוסחה בונה סה"כ + CHAR(10) + Δ, pointSize 4, וה-note נכתב.
+- **לביצוע אצל David:** `clasp push`, Refresh scenario charts, ואם עדיין אין תווית, להעביר את תוכן ה-note על התא `Total / Δ vs Base` (בטבלת נתוני הגרף מתחת לגרפים, עמודה P).
+
+### 2026-11-08 — תיקון: "You do not have permission to call sheets.spreadsheets.get" (גם בהרצה מהתפריט)
+- הממצא: ה-note הראה "Labels NOT set: … do not have permission to call sheets.spreadsheets.get", גם כשהגרפים נבנו דרך Refresh scenario charts מהתפריט. כלומר זה לא רק עניין של טריגר פשוט. ההרשאה הקיימת של הסקריפט לא כוללת את scope `spreadsheets` המלא ש-Sheets API דורש (כנראה הרשאה ישנה, או scope צר יותר שנבחר במסך ההסכמה).
+- `appsscript.json`: נוספו `oauthScopes` מפורשים לפי השירותים שבקוד: `spreadsheets` (SpreadsheetApp, openById, Sheets API), `script.container.ui` (getUi, alert, showModalDialog) ו-`userinfo.email` (Session.getActiveUser). רשימה מפורשת מחייבת אישור הרשאות מחדש בהרצה הבאה.
+- בדיקות: JSON תקין. רשימת השירותים בקוד (grep): SpreadsheetApp, Sheets, Session, PropertiesService, Utilities, HtmlService (דיאלוג בלבד), Logger. אין DriveApp, UrlFetchApp, ScriptApp או Mail.
+- **לביצוע אצל David:** `clasp push`, טעינה מחדש של הגיליון, Refresh scenario charts, אישור כל ההרשאות במסך ההסכמה (כולל "See, edit, create and delete all your Google Sheets spreadsheets") ובדיקת ה-note. נשאר פתוח: בנייה מחדש מ-onEdit (טריגר פשוט) עדיין תיכשל. תיקון מוצע בנפרד: טריגר מותקן.
+
+### 2026-11-14 — תוויות ה-Δ עובדות. תווית בשורה אחת
+- סטטוס: אחרי ריענון ההרשאה התוויות מופיעות מעל העמודות (אושר בצילום מסך). Sheets מציג רק את השורה הראשונה של תווית CUSTOM, ולכן שורת ה-Δ (אחרי CHAR(10)) לא הוצגה.
+- `scenario-charts.js`: התווית בשורה אחת: `621 (Δ -4.0)`, ובתרחיש הבסיס `625 (base)`. אין עוד CHAR(10) בקובץ.
+- בדיקות: התאמה אחת. תחביר על כל הפרויקט עבר. הנוסחה שנבנתה: `=IF($A$5,TEXT(T/1e9,"#,##0")&" ("&IF($D7="Base","base","Δ "&TEXT((T-BT)/1e9,"+#,##0.0;-#,##0.0;0.0"))&")","")`.
+- **לביצוע אצל David:** `clasp push`, Refresh scenario charts, ובדיקה ויזואלית.
+- נשאר פתוח: בנייה מחדש מ-onEdit (סדר או הסתרה של גרף) רצה כטריגר פשוט ותאבד את התוויות עד Refresh. ציר Y יורד ל-‎-250 (מקטע שלילי, כנראה Other (DFS)).
+
+### 2026-11-14 — גרף העלות לפי משאב: ציר Y מתחיל ב-0
+- סטטוס: תוויות `סה"כ (Δ …)` מוצגות בכל 10 התרחישים (אושר בצילום מסך).
+- `scenario-charts.js`: נוסף `vAxis.viewWindow.min = 0` לגרף ה-stacked. הציר ירד עד ‎-250 בלי מקטע שלילי שנראה לעין, כנראה בגלל "Other (DFS)" שלילי במעט. ערך שלילי קטן ייחתך.
+- מקרא: "Total" נשאר. `visibleInLegend` לא נקלט ב-Sheets, ול-Sheets API אין הגדרה להסתרת סדרה מהמקרא. לא שונה.
+- בדיקות: התאמה אחת. תחביר על כל הפרויקט עבר.
+- **לביצוע אצל David:** `clasp push`, Refresh scenario charts, ובדיקה שהציר מתחיל ב-0 ושהתוויות נשארו.
+
