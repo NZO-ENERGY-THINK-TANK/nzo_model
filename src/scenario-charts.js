@@ -31,7 +31,8 @@ const SCENARIO_CHART_METRICS = [
             ['nuclearTotalCummulativeNPV', 'Nuclear'], ['wasteToEnergyTotalCummulativeNPV', 'Waste to energy'],
             ['hydrogenTotalCummulativeNPV', 'Hydrogen']]},
   {column: 'renewableShare', title: 'Renewable energy share', divisor: 1, format: '0%'},
-  {column: 'gasCummulative', title: 'Total gas consumption, cumulative (BCM)', divisor: 1, format: '0.0'},
+  {column: 'gasCummulative', title: 'Total gas consumption, cumulative (BCM)', divisor: 1, format: '0.0',
+   refLines: [{label: 'כמות שמורה לחשמל', value: 325, color: '#000000'}]},
   // Column charts: one group of columns per year, one column per scenario.
   {column: 'maxGasCapacity', title: 'Fossil capacity (GW)', divisor: 1000, format: '0.0', type: 'column',
    refLines: [{label: 'הספק 2025 13,500 MW', value: 13.5, color: '#000000'}, {label: 'הספק 2030 19,000 MW', value: 19, color: '#000000'}]},
