@@ -1723,3 +1723,202 @@ function _formatManualChartAxes(ss) {
 }
 ```
 
+## 2026-12-26 — מקדם צריכת הגז הקבוע והמחיר הקבוע (חישוב הגז)
+סיבה: הצריכה חושבה במקדם בלי מקור (0.2 BCM ל-TWh), שלא תאם לנצילות בעלות הדלק. הוחלף ב-`gasConsumptionBcm`. החזרה השקטה למחיר הקבוע של `CCGT / Fuel` (שורה 30) הוסרה: שורות הגז חובה.
+
+`yearly_model.js`, `_calculateYearlySummary`:
+```js
+  var gasToElectricityFactor=0.0000002//the factor of how many gas requried for twh energy 
+  summary.gasConsumption.value=summary.fossilGeneration.value*gasToElectricityFactor
+```
+
+`tech-params.js`, `gasFuelCost`:
+```js
+  if (!costsDb.has('gas', 'reserve')) {
+    return {ilsPerKwh: costsDb.get('ccgt', 'fuel', year), usdPerMmbtu: '', reserve: ''};
+  }
+```
+
+`year-state.js`, `calculateCosts`:
+```js
+    this.gasReserveLeft = gasFuelPrice.reserve === '' ? '' : gasFuelPrice.reserve - this.gasCummulative;
+```
+
+## 2026-12-26 — קוד שלא בשימוש (שאריות מסריקת הצירופים, ובדיקה יבשה של העיצוב)
+סיבה: אף פונקציה, פריט תפריט או בדיקה לא קוראים להם. `designSchemeDryRun` הייתה להרצה ידנית מהעורך בלבד. הוסרו לבקשת David.
+
+### `DEFAULT_YEAR_STATE_PARAMS` — `src/year-state.js`
+```js
+var DEFAULT_YEAR_STATE_PARAMS = {
+  'year': 2050,
+  'solarCapacity': 0, 
+  'windCapacity': 0,  
+  'storageEnergy': 0,
+  'v2gEnergy':0,
+  'name': undefined,
+  'wasteToEnergyCapacity':0,
+  'hydrogenProductionCapacity':0,
+  'hydrogenImportCapacity':0,
+  'hydrogenStorage': 0,
+  'nuclearCapacity':0,
+  'dfsHoursPerYear':0,
+  'dfsReductionPerHour':0,
+  'pvShareResidential':0.2,
+  'pvShareCommercial':0.2,
+  'pvShareUtility':0.3,
+  'pvShareDualUse':0.3
+};
+```
+
+### `class YearStateParams` — `src/year-state.js`
+```js
+/**
+ * Year state Parameters Data Transfer Object (DTO).
+ * Acts as the configuration blueprint for a single simulation run.
+ * * Responsibilities:
+ * 1. Standardization: Ensures every yearState has a complete set of parameters.
+ * 2. Robustness: Implements a "Fallback Mechanism" using DEFAULT_YEAR_STATE_PARAMS to handle missing inputs.
+ * 3. Identification: Auto-generates descriptive IDs for unnamed yearStates based on their physical attributes.
+ * * @param {Object} raw - The raw input object (potentially partial data).
+ */
+class YearStateParams{
+  constructor(raw) {
+    // ITERATIVE INITIALIZATION:
+    // Loop through the "Master Template" (DEFAULT_YEAR_STATE_PARAMS) to ensure no parameter is left behind.
+    for (var k in DEFAULT_YEAR_STATE_PARAMS) {
+      // Safety check: ensure we iterate only over direct properties
+      if (!(DEFAULT_YEAR_STATE_PARAMS.hasOwnProperty(k))) {
+        continue;
+      }
+      // FALLBACK LOGIC:
+      // If the 'raw' input has the value, use it.
+      // Otherwise, fall back to the safe default value.
+      // This prevents "undefined" errors deep inside the simulation engine.
+      // (isNull, not ||: an explicit 0 must be kept, e.g. a PV share of 0)
+      this[k] = isNull(raw[k]) ? DEFAULT_YEAR_STATE_PARAMS[k] : raw[k];
+    }
+    // DYNAMIC NAMING CONVENTION:
+    // If the user didn't provide a specific name, generate a technical ID.
+    // Format: "R-[Solar]-[Wind]-[Storage]" (Normalized units).
+    // This allows easy identification of yearState characteristics just by looking at the name.
+    if (isNull(this.name)) {
+      // TODO: refactor name to scenarioName. generate it in Scenario class
+      this.name = "R-" + (this.solarCapacity/1000) + "-" + (this.windCapacity/100) + "-" + (this.storageEnergy/1000);
+    }
+  }
+
+  /**
+   * Serialization Utility.
+   * Flattens the object properties into an ordered array.
+   * Useful for exporting results to CSV, Excel, or tabular logs.
+   * @returns {Array} - Ordered list of parameter values.
+   */
+  toList() {
+    return [
+      this.name,
+      this.year,
+      this.solarCapacity,
+      this.windCapacity,
+      this.storageEnergy,
+      this.v2gEnergy,
+      this.nuclearCapacity,
+      this.dfsHoursPerYear,
+      this.dfsReductionPerHour,
+      this.wasteToEnergyCapacity,
+      this.hydrogenImportCapacity,
+      this.hydrogenProductionCapacity,
+      this.pvShareResidential,
+      this.pvShareCommercial,
+      this.pvShareUtility,
+      this.pvShareDualUse
+    ];
+  }
+}
+```
+
+### `generateYearStates` — `src/year-state.js`
+```js
+/**
+ * Timeline Generator Module.
+ * Constructs a full chronological scenario by bridging the gap between the start year and the target year.
+ * * Functionality:
+ * 1. Instantiation: Converts raw parameters into structured 'YearState' objects.
+ * 2. Linear Interpolation: Calculates all intermediate years (e.g., 2024-2049).
+ * 3. Assembly: Concatenates [Start] + [Intermediate] + [End] into a single timeline array.
+ * * @param {YearStateParams} baseYearStateParams - The starting point (Baseline / Current Status).
+ * @param {YearStateParams} targetYearStateParams - The goal (Target Year configuration).
+ * @returns {Array<YearState>} - An ordered array of YearState objects representing the full transition path.
+ */
+function generateYearStates(baseYearStateParams, targetYearStateParams) {
+  // 1. Object Factory: Create YearState instances from Data Transfer Objects
+  // We explicitly assume KEYFRAME_HEADERS is a global constant defining the data structure.
+  var baseYearState = new YearState(baseYearStateParams.toList(), KEYFRAME_HEADERS);
+  var targetYearState = new YearState(targetYearStateParams.toList(), KEYFRAME_HEADERS);
+  // 2. Initialize Timeline
+  // Start the array with the Base Year (e.g., 2023)
+  var yearStates = [baseYearState];
+  // 3. Fill the Gap (The Bridge)
+  // Generates the intermediate years. 
+  // CRITICAL DEPENDENCY: The 'interpolate' method must return exclusive years (Start < Year < End).
+  var interpolatedYearStates = targetYearState.interpolate(baseYearState);
+  // 4. Merge Intermediate Years
+  // Note: 'concat' returns a new array, re-assignment is necessary.
+  yearStates = yearStates.concat(interpolatedYearStates);
+  // 5. Finalize Timeline
+  // BUG WATCH: Ensure 'interpolatedYearStates' did not already include the target year.
+  // If 'interpolate' is inclusive, this line creates a duplicate 2050 yearState.
+  yearStates.push(targetYearState);
+  return yearStates;
+};
+```
+
+### `increaseAndRound` — `src/utils.js`
+```js
+/**
+ * Discretization / Quantization Utility.
+ * Increments a value and snaps it to the nearest grid step.
+ * * Engineering Purpose: "Search Space Reduction"
+ * Essential for the optimization algorithm. It prevents the simulation from checking 
+ * infinitely small increments. Instead of checking 1001MW, 1002MW... it jumps 1000MW -> 1050MW.
+ * * Formula: floor((x + dx) / step) * step
+ */
+function increaseAndRound(number, increment, rounding) {
+  // 1. Add increment
+  // 2. Divide by step size (rounding)
+  // 3. Truncate decimal part (Integer division)
+  // 4. Multiply back by step size
+  return Math.trunc((number+increment) / rounding) * rounding;
+}
+```
+
+### `designSchemeDryRun` — `src/design-scheme.js`
+```js
+/** Dry run: logs what applyDesignScheme() would do, changes nothing. */
+function designSchemeDryRun() {
+  var ss = SpreadsheetApp.getActive();
+  var lines = [];
+  ss.getSheets().forEach(function(sheet) {
+    var name = sheet.getName();
+    var role = DESIGN_SCHEME[name];
+    if (!role) { lines.push('UNLISTED  ' + name + ' (not in DESIGN_SCHEME, left untouched)'); return; }
+    lines.push(name + ' -> ' + role + ' ' + DESIGN_ROLES[role].color + (DESIGN_ROLES[role].protect ? ' + warning protection' : ''));
+  });
+  Object.keys(DESIGN_SCHEME).forEach(function(name) {
+    if (!ss.getSheetByName(name)) lines.push('MISSING   ' + name + ' (in DESIGN_SCHEME, no such tab)');
+  });
+  Object.keys(DESIGN_CALCULATED_CELLS).forEach(function(name) {
+    lines.push(name + ': calculated cells ' + DESIGN_CALCULATED_CELLS[name].join(', '));
+  });
+  Object.keys(DESIGN_NUMBER_FORMATS).forEach(function(name) {
+    lines.push(name + ': number format ' + DESIGN_NUMBER_FORMATS[name].map(function(f) { return f[0] + ' = ' + f[1]; }).join(', '));
+  });
+  console.log(lines.join('\n'));
+  return lines;
+}
+```
+
+## 2026-12-26 — שורה 30 של `13_tech-params` (`CCGT / Fuel`)
+סיבה: מחיר הגז מחושב מהפרמטרים `Gas / ...`, והקוד לא קורא אותה. נמחקה מהמאסטר ומ-`data/tech-params.csv` לבקשת David.
+```csv
+NZO,CCGT,Fuel,"https://www.gov.il/BlobFolder/rfp/shim_2035/he/Files_Shimuah_shim_2035_malle.pdf",ils/kwh,"NOT USED: replaced by the dynamic gas price (rows Gas / ...). EA gas price 21.241 ILS/MMBTU (4.7 USD/MMBTU + excise + capacity + transmission), constant; / CCGT efficiency 0.602 (EA). Previous NZO: 0.1028 rising +128% by 2040",linear,0.12048306775259242,0,0,0,0,0,0,0
+```

@@ -33,7 +33,8 @@ const REFERENCE_OVERRIDDEN_PARAMETERS = [
   'effectiveStorageEnergy', 'minStorageEnergy', 'v2gEnergy', 'nuclearCapacity',
   'wasteToEnergyCapacity', 'hydrogenProductionCapacity', 'hydrogenImportCapacity',
   'hydrogenStorage', 'dfsHoursPerYear', 'dfsReductionPerHour', 'totalEnergyDemandYearly',
-  'futureDemandFactor', 'mustRun', 'interestRate', 'hydrogenEfficenty'
+  'futureDemandFactor', 'mustRun', 'interestRate', 'hydrogenEfficenty',
+  'gasEfficiency', 'gasHeatValue'
 ];
 
 /** Builds the reference scenario from the embedded keyframes (same logic as readScenariosFromKeyframes). */

@@ -1,89 +1,6 @@
 const SHEET_SCENARIO_KEYFRAMES = '30_scenarios-input'
 const SHEET_YEAR_STATES_OUTPUT = '31_scenarios-yearly'
 
-var DEFAULT_YEAR_STATE_PARAMS = {
-  'year': 2050,
-  'solarCapacity': 0, 
-  'windCapacity': 0,  
-  'storageEnergy': 0,
-  'v2gEnergy':0,
-  'name': undefined,
-  'wasteToEnergyCapacity':0,
-  'hydrogenProductionCapacity':0,
-  'hydrogenImportCapacity':0,
-  'hydrogenStorage': 0,
-  'nuclearCapacity':0,
-  'dfsHoursPerYear':0,
-  'dfsReductionPerHour':0,
-  'pvShareResidential':0.2,
-  'pvShareCommercial':0.2,
-  'pvShareUtility':0.3,
-  'pvShareDualUse':0.3
-};
-
-/**
- * Year state Parameters Data Transfer Object (DTO).
- * Acts as the configuration blueprint for a single simulation run.
- * * Responsibilities:
- * 1. Standardization: Ensures every yearState has a complete set of parameters.
- * 2. Robustness: Implements a "Fallback Mechanism" using DEFAULT_YEAR_STATE_PARAMS to handle missing inputs.
- * 3. Identification: Auto-generates descriptive IDs for unnamed yearStates based on their physical attributes.
- * * @param {Object} raw - The raw input object (potentially partial data).
- */
-class YearStateParams{
-  constructor(raw) {
-    // ITERATIVE INITIALIZATION:
-    // Loop through the "Master Template" (DEFAULT_YEAR_STATE_PARAMS) to ensure no parameter is left behind.
-    for (var k in DEFAULT_YEAR_STATE_PARAMS) {
-      // Safety check: ensure we iterate only over direct properties
-      if (!(DEFAULT_YEAR_STATE_PARAMS.hasOwnProperty(k))) {
-        continue;
-      }
-      // FALLBACK LOGIC:
-      // If the 'raw' input has the value, use it.
-      // Otherwise, fall back to the safe default value.
-      // This prevents "undefined" errors deep inside the simulation engine.
-      // (isNull, not ||: an explicit 0 must be kept, e.g. a PV share of 0)
-      this[k] = isNull(raw[k]) ? DEFAULT_YEAR_STATE_PARAMS[k] : raw[k];
-    }
-    // DYNAMIC NAMING CONVENTION:
-    // If the user didn't provide a specific name, generate a technical ID.
-    // Format: "R-[Solar]-[Wind]-[Storage]" (Normalized units).
-    // This allows easy identification of yearState characteristics just by looking at the name.
-    if (isNull(this.name)) {
-      // TODO: refactor name to scenarioName. generate it in Scenario class
-      this.name = "R-" + (this.solarCapacity/1000) + "-" + (this.windCapacity/100) + "-" + (this.storageEnergy/1000);
-    }
-  }
-
-  /**
-   * Serialization Utility.
-   * Flattens the object properties into an ordered array.
-   * Useful for exporting results to CSV, Excel, or tabular logs.
-   * @returns {Array} - Ordered list of parameter values.
-   */
-  toList() {
-    return [
-      this.name,
-      this.year,
-      this.solarCapacity,
-      this.windCapacity,
-      this.storageEnergy,
-      this.v2gEnergy,
-      this.nuclearCapacity,
-      this.dfsHoursPerYear,
-      this.dfsReductionPerHour,
-      this.wasteToEnergyCapacity,
-      this.hydrogenImportCapacity,
-      this.hydrogenProductionCapacity,
-      this.pvShareResidential,
-      this.pvShareCommercial,
-      this.pvShareUtility,
-      this.pvShareDualUse
-    ];
-  }
-}
-
 var YEAR_STATE_HEADERS = [
   'year',
   'solarCapacity',
@@ -190,7 +107,10 @@ var YEAR_STATE_HEADERS_WITH_COSTS = ['name'].concat(YEAR_STATE_HEADERS).concat([
   'hydrogenTotalCummulativeNPV',
   'totalCostCummulativeNPV',
   'maxNetDemand',
-  'paramSet'
+  'paramSet',
+  // Dynamic gas price (gasFuelCost in tech-params.js). Added last, so existing columns do not move.
+  'gasPriceUsd',
+  'gasReserveLeft'
 ]);
 
 // storageEfficiency and storageDepthOfDischarge were keyframe columns until 24.10.2026; they come from 13_tech-params now.
@@ -228,16 +148,17 @@ var gasReplacements = {};
 var nuclearReplacements={};
 var wasteToEnergyReplacements={};
 var hydrogenProductionCapacityReplacements={};
-// 2. Zeroing Loop (Time Horizon: 2025-2050)
-for (let year = 2025; year <= 2050; year++) {
-    storageReplacements[year] = 0;
-    pvReplacements[year] = 0;
-    windReplacements[year] = 0;
-    gasReplacements[year] = 0;
-    nuclearReplacements[year]=0;
-    wasteToEnergyReplacements[year]=0;
-    hydrogenProductionCapacityReplacements[year]=0;
+// 2. Reset (Time Horizon: 2025-2050)
+// The registries are global, so they are cleared at the first year of every scenario (YearState.calculateCosts).
+// Otherwise replacements booked by one scenario are charged to the next one when their lifetimes differ (e.g. EA-2035, then NZO).
+function resetReplacements() {
+  [storageReplacements, pvReplacements, windReplacements, gasReplacements, nuclearReplacements,
+    wasteToEnergyReplacements, hydrogenProductionCapacityReplacements].forEach(function(registry) {
+    Object.keys(registry).forEach(function(year) { delete registry[year]; });
+    for (var year = 2025; year <= 2050; year++) registry[year] = 0;
+  });
 }
+resetReplacements();
 //--------------------------------------------------------------------------------------------------
 
 /**
@@ -361,6 +282,7 @@ class YearState{
     // 1. Initialization for the first year (Base Case)
     if (previousYear === null || previousYear === undefined) {
       previousYear = ZERO_YEAR_STATE;
+      resetReplacements(); // replacements of the previous scenario
       previousYear.maxfossilCapacityWithMargin=0;
       this.numYears = 0; 
     } else {
@@ -518,7 +440,10 @@ class YearState{
       + previousYear.gasCapex);
     this.gasOpex = this.fossilCapacityWithMargin * 1000 * costsDb.get('ccgt', 'opex', this.year);
     this.gasVarOpex = this.fossilGeneration * 1000 * costsDb.get('ccgt', 'var-opex', this.year);
-    this.gasFuel = this.fossilGeneration * 1000 * costsDb.get('ccgt', 'fuel', this.year);
+    // Gas price by the share of the reserve used until the end of the previous year (no circular dependency on this year's use).
+    var gasFuelPrice = gasFuelCost(costsDb, this.year, previousYear.gasCummulative);
+    this.gasFuel = this.fossilGeneration * 1000 * gasFuelPrice.ilsPerKwh;
+    this.gasPriceUsd = gasFuelPrice.usdPerMmbtu;
     // Pollution Calculation
     this.gasCo2 = this.fossilGeneration * costsDb.get('ccgt-emissions', 'co2', this.year) / 1000;
     this.gasNox = this.fossilGeneration * costsDb.get('ccgt-emissions', 'nox', this.year) / 1000;
@@ -536,6 +461,8 @@ class YearState{
     this.externalities = this.gasCo2Cost + this.gasNoxCost + this.gasSoxCost + this.gasPmxCost;
     this.gasTotal = this.gasCapex + this.gasOpex + this.gasVarOpex + this.gasFuel;
     this.gasCummulative=previousYear.gasCummulative+this.gasConsumption;
+    // Negative = the scenario used more gas than the reserve
+    this.gasReserveLeft = gasFuelPrice.reserve - this.gasCummulative;
     
     // Demand Side Management Cost
     this.dfsTotal=this.dfsHoursPerYear*1000*this.dfsReductionPerHour*costsDb.get('dfs', 'dfs-per-kwh', this.year);
@@ -727,6 +654,8 @@ var YEAR_STATES_UNITS = (function() {
   add('% (fraction, shown as percent)', ['renewableShare', 'storageEfficiency', 'storageDepthOfDischarge']);
   add('BCM', ['gasConsumption']);
   add('BCM, cumulative', ['gasCummulative']);
+  add('BCM, end of year (negative = reserve exceeded)', ['gasReserveLeft']);
+  add('USD/MMBTU, without excise, capacity and transmission', ['gasPriceUsd']);
   add('hours per year', ['dfsHoursPerYear']);
   add('TBD', ['dfsReductionPerHour']);
   add('year', ['year']);
@@ -756,35 +685,3 @@ function applyYearStatesUnitNotes(sheet, headers) {
 
 
 
-/**
- * Timeline Generator Module.
- * Constructs a full chronological scenario by bridging the gap between the start year and the target year.
- * * Functionality:
- * 1. Instantiation: Converts raw parameters into structured 'YearState' objects.
- * 2. Linear Interpolation: Calculates all intermediate years (e.g., 2024-2049).
- * 3. Assembly: Concatenates [Start] + [Intermediate] + [End] into a single timeline array.
- * * @param {YearStateParams} baseYearStateParams - The starting point (Baseline / Current Status).
- * @param {YearStateParams} targetYearStateParams - The goal (Target Year configuration).
- * @returns {Array<YearState>} - An ordered array of YearState objects representing the full transition path.
- */
-function generateYearStates(baseYearStateParams, targetYearStateParams) {
-  // 1. Object Factory: Create YearState instances from Data Transfer Objects
-  // We explicitly assume KEYFRAME_HEADERS is a global constant defining the data structure.
-  var baseYearState = new YearState(baseYearStateParams.toList(), KEYFRAME_HEADERS);
-  var targetYearState = new YearState(targetYearStateParams.toList(), KEYFRAME_HEADERS);
-  // 2. Initialize Timeline
-  // Start the array with the Base Year (e.g., 2023)
-  var yearStates = [baseYearState];
-  // 3. Fill the Gap (The Bridge)
-  // Generates the intermediate years. 
-  // CRITICAL DEPENDENCY: The 'interpolate' method must return exclusive years (Start < Year < End).
-  var interpolatedYearStates = targetYearState.interpolate(baseYearState);
-  // 4. Merge Intermediate Years
-  // Note: 'concat' returns a new array, re-assignment is necessary.
-  yearStates = yearStates.concat(interpolatedYearStates);
-  // 5. Finalize Timeline
-  // BUG WATCH: Ensure 'interpolatedYearStates' did not already include the target year.
-  // If 'interpolate' is inclusive, this line creates a duplicate 2050 yearState.
-  yearStates.push(targetYearState);
-  return yearStates;
-};

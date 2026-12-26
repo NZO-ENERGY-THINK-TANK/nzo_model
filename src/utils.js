@@ -196,22 +196,6 @@ function interpolateList(points, mode) {
 }
 
 /**
- * Discretization / Quantization Utility.
- * Increments a value and snaps it to the nearest grid step.
- * * Engineering Purpose: "Search Space Reduction"
- * Essential for the optimization algorithm. It prevents the simulation from checking 
- * infinitely small increments. Instead of checking 1001MW, 1002MW... it jumps 1000MW -> 1050MW.
- * * Formula: floor((x + dx) / step) * step
- */
-function increaseAndRound(number, increment, rounding) {
-  // 1. Add increment
-  // 2. Divide by step size (rounding)
-  // 3. Truncate decimal part (Integer division)
-  // 4. Multiply back by step size
-  return Math.trunc((number+increment) / rounding) * rounding;
-}
-
-/**
  * Input Validation Helper.
  * Checks if a variable represents "nothingness" in any of its JS/Excel forms.
  * * Engineering Principle: "Robustness"

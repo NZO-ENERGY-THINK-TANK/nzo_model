@@ -199,9 +199,62 @@ function getCostsDb() {
 }
 
 
+const KWH_PER_MMBTU = 293.071; // unit conversion (physical)
+
+/**
+ * Gas energy (MMBTU) needed for 1 kWh of electricity. The single place where the efficiency of the gas plants is applied:
+ * used by the gas volume (gasConsumptionBcm) and by the gas cost (gasFuelCost), so the two always agree.
+ * @param {number} efficiency - ccgt / efficiency of the year (average of all gas plants, 0-1).
+ */
+function gasMmbtuPerKwh(efficiency) {
+  return 1 / (KWH_PER_MMBTU * efficiency);
+}
+
+/**
+ * Gas volume (BCM) burned to generate electricity.
+ * @param {number} generationMwh - electricity generated from gas (MWh).
+ * @param {number} efficiency - ccgt / efficiency of the year (0-1).
+ * @param {number} heatValue - gas / heat-value (MMBTU per BCM).
+ */
+function gasConsumptionBcm(generationMwh, efficiency, heatValue) {
+  return generationMwh * 1000 * gasMmbtuPerKwh(efficiency) / heatValue;
+}
+
+/**
+ * Gas fuel cost for one year. The gas price rises as the reserve is used up:
+ *   P = Pmin + (Pmax - Pmin) * u^n,  u = min(1, gas used before this year / reserve)
+ * and the cost per kWh of electricity is (P * usd-ils + fixed-charges) * gasMmbtuPerKwh(ccgt efficiency).
+ * Rows in 13_tech-params: gas / reserve (BCM), price-min and price-max (USD/MMBTU), price-exponent (n),
+ * fixed-charges (excise, capacity and transmission, ILS/MMBTU); ccgt / efficiency; financial / usd-ils.
+ * All rows are required.
+ * @param {CostsDb} costsDb - a CostsDb or a forSet() view.
+ * @param {number} year
+ * @param {number} gasUsedBefore - BCM used in the scenario until the end of the previous year.
+ * @return {{ilsPerKwh: number, usdPerMmbtu: number, reserve: number}}
+ */
+function gasFuelCost(costsDb, year, gasUsedBefore) {
+  var reserve = costsDb.get('gas', 'reserve', year);
+  var priceMin = costsDb.get('gas', 'price-min', year);
+  var priceMax = costsDb.get('gas', 'price-max', year);
+  var exponent = costsDb.get('gas', 'price-exponent', year);
+  var fixedCharges = costsDb.get('gas', 'fixed-charges', year);
+  var efficiency = costsDb.get('ccgt', 'efficiency', year);
+  var usdIls = costsDb.get('financial', 'usd-ils', year);
+  if (![reserve, priceMin, priceMax, exponent, fixedCharges, efficiency, usdIls].every(function(v) { return typeof v === 'number' && v > 0; })) {
+    throw new Error(SHEET_TECH_PARAMS + ' (' + costsDb.paramSet + '): the dynamic gas price rows must all be positive numbers (' + year + ')');
+  }
+  var used = Math.min(1, Math.max(0, gasUsedBefore / reserve));
+  var price = priceMin + (priceMax - priceMin) * Math.pow(used, exponent);
+  return {
+    ilsPerKwh: (price * usdIls + fixedCharges) * gasMmbtuPerKwh(efficiency),
+    usdPerMmbtu: price,
+    reserve: reserve
+  };
+}
+
 /**
  * Technology parameters that drive the simulation itself (not only the costs), for one year.
- * Read from 13_tech-params (rows storage/efficiency, storage/depth of discharge, hydrogen/efficiency)
+ * Read from 13_tech-params (rows storage/efficiency, storage/depth of discharge, hydrogen/efficiency, ccgt/efficiency, gas/heat-value)
  * through a CostsDb view, so they follow the scenario's param_set. Predict Year uses the default set.
  * Until 24.10.2026 these were inputs: keyframe columns and 20_year-input rows (storage), and the scenario
  * settings table and 20_year-input (hydrogen).
@@ -212,7 +265,9 @@ function techParamsForYear(costsDb, year) {
   var out = {
     storageEfficiency: costsDb.get('storage', 'efficiency', year),
     storageDepthOfDischarge: costsDb.get('storage', 'depth of discharge', year),
-    hydrogenEfficenty: costsDb.get('hydrogen', 'efficiency', year)
+    hydrogenEfficenty: costsDb.get('hydrogen', 'efficiency', year),
+    gasEfficiency: costsDb.get('ccgt', 'efficiency', year),
+    gasHeatValue: costsDb.get('gas', 'heat-value', year)
   };
   Object.keys(out).forEach(function(k) {
     if (typeof out[k] !== 'number' || isNaN(out[k])) {

@@ -70,29 +70,6 @@ const DESIGN_LEGEND_SHEET = '00_documentation';
 const DESIGN_CALCULATED_BACKGROUND = '#efefef';
 const DESIGN_PROTECTION_TAG = 'NZO design scheme';
 
-/** Dry run: logs what applyDesignScheme() would do, changes nothing. */
-function designSchemeDryRun() {
-  var ss = SpreadsheetApp.getActive();
-  var lines = [];
-  ss.getSheets().forEach(function(sheet) {
-    var name = sheet.getName();
-    var role = DESIGN_SCHEME[name];
-    if (!role) { lines.push('UNLISTED  ' + name + ' (not in DESIGN_SCHEME, left untouched)'); return; }
-    lines.push(name + ' -> ' + role + ' ' + DESIGN_ROLES[role].color + (DESIGN_ROLES[role].protect ? ' + warning protection' : ''));
-  });
-  Object.keys(DESIGN_SCHEME).forEach(function(name) {
-    if (!ss.getSheetByName(name)) lines.push('MISSING   ' + name + ' (in DESIGN_SCHEME, no such tab)');
-  });
-  Object.keys(DESIGN_CALCULATED_CELLS).forEach(function(name) {
-    lines.push(name + ': calculated cells ' + DESIGN_CALCULATED_CELLS[name].join(', '));
-  });
-  Object.keys(DESIGN_NUMBER_FORMATS).forEach(function(name) {
-    lines.push(name + ': number format ' + DESIGN_NUMBER_FORMATS[name].map(function(f) { return f[0] + ' = ' + f[1]; }).join(', '));
-  });
-  console.log(lines.join('\n'));
-  return lines;
-}
-
 /** Applies tab colors, warning-only protections, calculated-cell look, number formats, menu docs, run guide and the tab list (with the color legend as group headers). Idempotent. */
 function applyDesignScheme() {
   var ss = SpreadsheetApp.getActive();

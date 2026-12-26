@@ -673,7 +673,7 @@ function _calculateYearlySummary(daysPreds, parameters) {
     "mustRun": Value(0, "MWh"),
     "nuclearGeneration": Value(0,"MWh"),
     "wasteToEnergyGeneration":Value(0,"MWh"),
-    "fossilGeneration": Value(0, "MWh"),   // Total Fuel Burned
+    "fossilGeneration": Value(0, "MWh"),   // Electricity from gas, incl. must-run (not the fuel energy)
     "hydrogenGeneration":Value(0, "MWh"),
     "hydrogenImported":Value(0, "MWh"),//total hydrogen imported
     "solarGeneration": Value(0, "MWh"),
@@ -736,8 +736,7 @@ function _calculateYearlySummary(daysPreds, parameters) {
   summary.fossilCapacityWithMargin.value = (summary.maxGasCapacity.value ) * 1.2;
   summary.gasPlusHydrogenWithMargin.value=(summary.maxGasPlusHydrogen.value)*1.2;
   summary.renewableShare.value = summary.renewableConsumption.value / (parameters.totalEnergyDemandYearly);
-  var gasToElectricityFactor=0.0000002//the factor of how many gas requried for twh energy 
-  summary.gasConsumption.value=summary.fossilGeneration.value*gasToElectricityFactor
+  summary.gasConsumption.value = gasConsumptionBcm(summary.fossilGeneration.value, parameters.gasEfficiency, parameters.gasHeatValue);
   // Hydrogen Stats:
   summary.meanHydrogenStorage.value=parameters.totalHydrogenStorage/365;
   summary.hydrogenStorage.value=parameters.hydrogenStorage;

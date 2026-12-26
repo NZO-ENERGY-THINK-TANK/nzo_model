@@ -27,7 +27,6 @@ NZO,CCGT,CAPEX,,ils/kw,,linear,3779,0,0,0,0,0,0,0
 NZO,CCGT,OPEX,,ils/kw/y,,linear,164,0,0,0,0,0,0,0
 NZO,CCGT,VAR-OPEX,,ils/kwh/y,,linear,0.0139,0,0,0,0,0,0,0
 NZO,CCGT,Lifetime,,years,,linear,30,0,0,0,0,0,0,0
-NZO,CCGT,Fuel,"https://www.gov.il/BlobFolder/rfp/shim_2035/he/Files_Shimuah_shim_2035_malle.pdf",ils/kwh,"EA gas price 21.241 ILS/MMBTU (4.7 USD/MMBTU + excise + capacity + transmission), constant; / CCGT efficiency 0.602 (EA). Previous NZO: 0.1028 rising +128% by 2040",linear,0.12048306775259242,0,0,0,0,0,0,0
 NZO,CCGT,wacc,"https://www.gov.il/BlobFolder/rfp/shim_2035/he/Files_Shimuah_shim_2035_malle.pdf",%,"EA WACC for this technology (annualizes CAPEX); overrides financial / wacc",linear,0.054001672,0,0,0,0,0,0,0
 NZO,financial,WACC,"Electricity Autority - 30% renewables, nilve alout, average - 3.57% ",%,"Weighted average cost of capital (debt + equity): annual return required by financiers. Used to annualize CAPEX over the asset lifetime (PMT), for technologies without their own wacc row (EA gives none for wind, nuclear, W2E, hydrogen). Not the NPV discount rate (interestRate, scenario settings)",linear,0.06,0,0,0,0,0,0,0
 NZO,emissions,co2,https://www.gov.il/BlobFolder/rfp/shim_2035/he/Files_Shimuah_shim_2035_malle.pdf,ils/ton,"External CO2 cost net of the carbon tax already in the fuel price (excise = 31% internalization, EA): 140.87 ILS/ton in 2024, +2.1%/yr (EA). Previous NZO: 210 ILS/ton (full cost, moep), added on top of a fuel price without excise",yoy,135.13474623503876,0.021,0.021,0.021,0.021,0.021,0.021,0.021
@@ -64,6 +63,14 @@ NZO,ccgt-emissions,co2,https://www.gov.il/BlobFolder/rfp/shim_2035/he/Files_Shim
 NZO,ccgt-emissions,nox,https://www.gov.il/BlobFolder/rfp/shim_2035/he/Files_Shimuah_shim_2035_malle.pdf,g/kwh,"CCGT emission factor: EA actual factor for gas in IEC CCGTs, peakers and IPPs. Previous NZO: 0.26 (moved from 20_parameters)",linear,0.16,0,0,0,0,0,0,0
 NZO,ccgt-emissions,sox,https://www.gov.il/BlobFolder/rfp/shim_2035/he/Files_Shimuah_shim_2035_malle.pdf,g/kwh,"CCGT emission factor: EA actual factor for gas in IEC CCGTs, peakers and IPPs. Previous NZO: 0.02 (moved from 20_parameters)",linear,0.008,0,0,0,0,0,0,0
 NZO,ccgt-emissions,pmx,https://www.gov.il/BlobFolder/rfp/shim_2035/he/Files_Shimuah_shim_2035_malle.pdf,g/kwh,"CCGT emission factor: EA actual factor for gas in IEC CCGTs, peakers and IPPs. Previous NZO: 0.01 (moved from 20_parameters)",linear,0.016,0,0,0,0,0,0,0
+NZO,Gas,Reserve,,BCM,"Gas reserved for electricity, counted from the first scenario year. Dynamic gas price: P = min + (max - min) * (used / reserve)^n; used = until the end of the previous year",linear,330,0,0,0,0,0,0,0
+NZO,Gas,Price-Min,,usd/mmbtu,Price with a full reserve (EA),linear,4.7,0,0,0,0,0,0,0
+NZO,Gas,Price-Max,,usd/mmbtu,Price when the reserve is used up (and after),linear,11,0,0,0,0,0,0,0
+NZO,Gas,Price-Exponent,,,"n: 1 = linear, higher = the increase comes later",linear,3,0,0,0,0,0,0,0
+NZO,CCGT,Efficiency,https://www.gov.il/BlobFolder/rfp/shim_2035/he/Files_Shimuah_shim_2035_malle.pdf,%,"Average of all gas plants; used for gas consumption (BCM) and fuel cost. 2025: 50.2% = actual, 60.3 TWh from gas (EA) / 11.4 BCM (Gas Authority, ng-2025). 2035: 54.3% = EA chart 5.3, 2031-2040 (p. 98): 855 TWh / 149 BCM, average of 4 scenarios. 2050: 60% = EA table 7.1 (p. 132): all plants replaced by new CCGT",linear,0.502,0,0,0.0408366534,0.0816733068,0.1195219124,0.1573705179,0.1952191235
+NZO,financial,USD-ILS,,ils/usd,Used only for the dynamic gas price,linear,3.5,0,0,0,0,0,0,0
+NZO,Gas,Fixed-Charges,,ils/mmbtu,"Excise, capacity and transmission, constant: EA price 21.241 ILS/MMBTU minus 4.7 USD at 3.5 ILS/USD",linear,4.791,0,0,0,0,0,0,0
+NZO,Gas,Heat-Value,https://www.gov.il/BlobFolder/reports/ng-2025/he/ng-2025.pdf,mmbtu/bcm,"Gas Authority, 2025 review, p. 9: 1 BCM = 35,982,081 MMBTU",linear,35982081,0,0,0,0,0,0,0
 EA-2035,PV-Residential,Capex,"https://www.gov.il/BlobFolder/rfp/shim_2035/he/Files_Shimuah_shim_2035_malle.pdf",ils/kw,"Bloomberg + 20% EA rooftop premium, no land; USD/ILS 3.5",linear,6952.909899344149,0,0,-0.14368303111990655,-0.25667137290352937,-0.3503724725696231,-0.43007477813648465,-0.4985901769537495
 EA-2035,PV-Residential,Opex,"https://www.gov.il/BlobFolder/rfp/shim_2035/he/Files_Shimuah_shim_2035_malle.pdf",ils/kw/y,EA fixed O&M base: rooftops; constant,linear,88.2680213455138,0,0,0,0,0,0,0
 EA-2035,PV-Residential,Lifetime,"https://www.gov.il/BlobFolder/rfp/shim_2035/he/Files_Shimuah_shim_2035_malle.pdf",years,EA PV lifetime,linear,22,0,0,0,0,0,0,0

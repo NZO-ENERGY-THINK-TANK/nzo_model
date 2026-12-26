@@ -82,6 +82,8 @@
 הערות ל-`tech-params.csv`: הקוד מחשב `base_price × (1+pct)` בעצמו (אין עמודות מחושבות בגיליון). בכל טעינה, `13_tech-params` מוחלפת כולה ("Replace current sheet") והכותרת בשורה 1. כלל PV-Dual-Use: capex = capex של dual-use + capex של pv-commercial (מחושב ב-`pvAverage`).
 - שורות שמשפיעות על הסימולציה (לא רק על העלויות), מאז 24.10.2026: `Storage / Efficiency`, `Storage / Depth of Discharge` (הועברו מעמודות ה-keyframes, באותו מסלול: 2026 0.9083/0.81 עד 2050 0.95/0.9) ו-`hydrogen / efficiency` (0.5, הועבר מטבלת ההגדרות). הערכים הקודמים בשורות האגירה (0.93 ו-0.9) לא נקראו בקוד.
 
+- שורות הגז (בסוף הסט `NZO`, לפני `EA-2035`; פירוט ומקורות ב-`docs/NZO_gas.md`): `Gas / Reserve`, `Price-Min`, `Price-Max`, `Price-Exponent`, `Fixed-Charges`, `Heat-Value`, `CCGT / Efficiency`, `financial / USD-ILS`. כולן חובה. השורה הישנה `CCGT / Fuel` נמחקה ב-26.12.2026.
+
 ### סט `EA-2035` (רשות החשמל)
 
 מקור: רשות החשמל, "קביעת יעדי אנרגיה מתחדשת ל-2035" (טיוטה לציבור, ינואר 2026): https://www.gov.il/BlobFolder/rfp/shim_2035/he/Files_Shimuah_shim_2035_malle.pdf (קישור בעמודה `source` של כל שורות הסט); הערכים מהקובץ הנלווה `Files_Shimuah_nisp_2035.xlsx`, גיליון "הנחות יסוד". שורות PV בלבד (Residential, Commercial, Utility: Capex, Opex, Lifetime); כל שאר השורות נלקחות מ-`NZO`.

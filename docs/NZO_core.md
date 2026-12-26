@@ -48,6 +48,8 @@
 ### שכבת הכלכלה
 לכל שנה: הספק חדש שנבנה (כולל החלפה בסוף אורך החיים), CAPEX לפי PMT לאורך חיי הנכס, OPEX, דלק ועלויות זיהום. בסוף NPV מצטבר.
 
+**גז (26.12.2026, פירוט ב-`docs/NZO_gas.md`):** צריכה `= ייצור × 1000 ÷ (293.071 × נצילות × ערך חום)`. מחיר `P = 4.7 + (11 − 4.7) × uⁿ`, ‏n = 3, ‏`u` = הצריכה המצטברת עד סוף השנה הקודמת חלקי עתודה של 330 BCM. עלות לקוט"ש `(P × שער + תשלומים קבועים) ÷ (293.071 × נצילות)`. הנצילות (`CCGT / Efficiency`) משותפת לצריכה ולעלות: 50.2% ב-2025 עד 60% ב-2050. הפרמטרים בשורות 66–73 של `13_tech-params`, כולם חובה. השורה הישנה `CCGT / Fuel` נמחקה. פלט: `gasPriceUsd`, `gasReserveLeft` ב-`31_scenarios-yearly`.
+
 ### פריטי התפריט (NZO Model)
 | פעולה | מה עושה | פלט |
 |---|---|---|
@@ -72,13 +74,13 @@
 ---
 
 ### קבצי הקוד (מאוקטובר 2026)
-- `year-state.gs`: `YearState` (שנה אחת + עלויות), `YearStateParams`, `generateYearStates`, כותרות פלט וקלט (keyframes), `readScenariosFromKeyframes`, `chooseScenario`, `saveYearStatesOutput`.
+- `year-state.gs`: `YearState` (שנה אחת + עלויות), כותרות פלט וקלט (keyframes), `readScenariosFromKeyframes`, `chooseScenario`, `saveYearStatesOutput`.
 - `scenarios.gs`: `Scenario` (סימולציה ועלויות לכל השנים) ו-`groupYearsIntoScenarios`.
 - `sync.js`: `syncFromMaster` (שלב 10א). `data-meta.js`: גרסת נתונים ו-hash (`computeDataHash`, `getDataMeta` מקבלות גיליון אופציונלי). `design-scheme.js`: סכמת עיצוב, סדר לשוניות, תיעוד ב-`00_documentation`. `config.js`: `MASTER_SPREADSHEET_ID`.
 
 ### מינוח (מאוקטובר 2026)
 - **Scenario** = מודל שלם (כמה שנות מפתח). **YearState** (בעבר `Scenario`) = מצב של שנה אחת. **keyframes** = שורות ב-`30_scenarios-input`.
-- מזהים עיקריים בקוד: `chooseScenario`, `readScenariosFromKeyframes`, `groupYearsIntoScenarios`, `saveScenario`, `class YearState`, `Scenario.years`, `generateYearStates`, `saveYearStatesOutput`, `YEAR_STATE_HEADERS`, `KEYFRAME_HEADERS`.
+- מזהים עיקריים בקוד: `chooseScenario`, `readScenariosFromKeyframes`, `groupYearsIntoScenarios`, `saveScenario`, `class YearState`, `Scenario.years`, `saveYearStatesOutput`, `YEAR_STATE_HEADERS`, `KEYFRAME_HEADERS`.
 - שמות הלשוניות בקוד מוגדרים בקבועי `SHEET_*` (18 קבועים); אין עוד שמות לשוניות כמחרוזות בקוד.
 - `getCostsDb` (ב-`tech-params.js`) בונה בזיכרון את טבלת ההנחות המורחבת מ-`13_tech-params` (מחיר בסיס כפול 1+`change_YYYY` לכל שנה), לפי `param_set`. `CostsDb.forSet(name)` מחזיר תצוגה של סט אחד עם נפילה ל-`NZO`; `Scenario.calculateCosts` משתמש בסט של התרחיש, והסט נרשם בעמודה `paramSet` (האחרונה) ב-`31_scenarios-yearly`. Predict Year לא מחשב עלויות ולכן לא בוחר סט. `saveCosts` והלשונית `14` הוסרו.
 - שמות עמודות: שדות השעה אוחדו (`…Generation`, `hydrogenImported`, `solarToV2g`). נשארו: `Cummulative` (typo, נשאר בכוונה: פיבוטים וגרף תלויים בו), כותרות קלט (`Product`/`Parameter`/`Base Price`/`val_base`), `maxFossilCapacity`.
