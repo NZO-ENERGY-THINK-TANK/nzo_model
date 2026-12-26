@@ -450,7 +450,8 @@ class YearState{
     this.gasSox = this.fossilGeneration * costsDb.get('ccgt-emissions', 'sox', this.year) / 1000;
     this.gasPmx = this.fossilGeneration * costsDb.get('ccgt-emissions', 'pmx', this.year) / 1000;
     // Pollution Pricing (Externalities)
-    this.gasCo2Cost = this.gasCo2 * costsDb.get('emissions', 'co2', this.year);
+    // CO2: full external cost minus the carbon tax already paid in gasFuel (gas / excise), so it is not counted twice.
+    this.gasCo2Cost = this.gasCo2 * costsDb.get('emissions', 'co2', this.year) - this.fossilGeneration * 1000 * gasFuelPrice.exciseIlsPerKwh;
     this.gasCo2Cummulative=previousYear.gasCo2Cummulative+this.gasCo2
     this.gasNoxCost = this.gasNox * costsDb.get('emissions', 'nox', this.year);
     this.gasNOXCummulative=previousYear.gasNOXCummulative+this.gasNox
@@ -664,6 +665,7 @@ var YEAR_STATES_UNITS = (function() {
     'wasteToEnergyOpex', 'hydrogenProductionCapex', 'hydrogenProductionOpex', 'hydrogenProductionVarOpex', 'hydrogenStorageVarOpex',
     'hydrogenReuseCapex', 'hydrogenFuel', 'externalities', 'solarTotal', 'windTotal', 'storageTotal', 'gasTotal', 'nuclearTotal',
     'wasteToEnergyTotal', 'hydrogenTotal', 'v2gVarOpex', 'totalCost']);
+  add('ILS, net of the excise already paid in gasFuel', ['gasCo2Cost']);
   add('ILS, cumulative discounted (NPV)', ['externalitiesCummulativeNPV', 'gasTotalCummulativeNPV', 'solarTotalCummulativeNPV', 'windTotalCummulativeNPV',
     'storageTotalCummulativeNPV', 'v2gTotalCummulativeNPV', 'nuclearTotalCummulativeNPV', 'wasteToEnergyTotalCummulativeNPV',
     'hydrogenTotalCummulativeNPV', 'totalCostCummulativeNPV']);

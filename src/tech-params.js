@@ -223,30 +223,34 @@ function gasConsumptionBcm(generationMwh, efficiency, heatValue) {
 /**
  * Gas fuel cost for one year. The gas price rises as the reserve is used up:
  *   P = Pmin + (Pmax - Pmin) * u^n,  u = min(1, gas used before this year / reserve)
- * and the cost per kWh of electricity is (P * usd-ils + fixed-charges) * gasMmbtuPerKwh(ccgt efficiency).
+ * and the cost per kWh of electricity is (P * usd-ils + excise + fixed-charges) * gasMmbtuPerKwh(ccgt efficiency).
  * Rows in 13_tech-params: gas / reserve (BCM), price-min and price-max (USD/MMBTU), price-exponent (n),
- * fixed-charges (excise, capacity and transmission, ILS/MMBTU); ccgt / efficiency; financial / usd-ils.
+ * excise (ILS/MMBTU; the carbon tax), fixed-charges (capacity and transmission, ILS/MMBTU); ccgt / efficiency; financial / usd-ils.
+ * exciseIlsPerKwh is the part of ilsPerKwh that is excise: it is deducted from the external CO2 cost (YearState.calculateCosts).
  * All rows are required.
  * @param {CostsDb} costsDb - a CostsDb or a forSet() view.
  * @param {number} year
  * @param {number} gasUsedBefore - BCM used in the scenario until the end of the previous year.
- * @return {{ilsPerKwh: number, usdPerMmbtu: number, reserve: number}}
+ * @return {{ilsPerKwh: number, exciseIlsPerKwh: number, usdPerMmbtu: number, reserve: number}}
  */
 function gasFuelCost(costsDb, year, gasUsedBefore) {
   var reserve = costsDb.get('gas', 'reserve', year);
   var priceMin = costsDb.get('gas', 'price-min', year);
   var priceMax = costsDb.get('gas', 'price-max', year);
   var exponent = costsDb.get('gas', 'price-exponent', year);
+  var excise = costsDb.get('gas', 'excise', year);
   var fixedCharges = costsDb.get('gas', 'fixed-charges', year);
   var efficiency = costsDb.get('ccgt', 'efficiency', year);
   var usdIls = costsDb.get('financial', 'usd-ils', year);
-  if (![reserve, priceMin, priceMax, exponent, fixedCharges, efficiency, usdIls].every(function(v) { return typeof v === 'number' && v > 0; })) {
-    throw new Error(SHEET_TECH_PARAMS + ' (' + costsDb.paramSet + '): the dynamic gas price rows must all be positive numbers (' + year + ')');
+  if (![reserve, priceMin, priceMax, exponent, efficiency, usdIls].every(function(v) { return typeof v === 'number' && v > 0; }) ||
+      ![excise, fixedCharges].every(function(v) { return typeof v === 'number' && v >= 0; })) {
+    throw new Error(SHEET_TECH_PARAMS + ' (' + costsDb.paramSet + '): the gas price rows must be positive numbers, excise and fixed-charges 0 or more (' + year + ')');
   }
   var used = Math.min(1, Math.max(0, gasUsedBefore / reserve));
   var price = priceMin + (priceMax - priceMin) * Math.pow(used, exponent);
   return {
-    ilsPerKwh: (price * usdIls + fixedCharges) * gasMmbtuPerKwh(efficiency),
+    ilsPerKwh: (price * usdIls + excise + fixedCharges) * gasMmbtuPerKwh(efficiency),
+    exciseIlsPerKwh: excise * gasMmbtuPerKwh(efficiency),
     usdPerMmbtu: price,
     reserve: reserve
   };

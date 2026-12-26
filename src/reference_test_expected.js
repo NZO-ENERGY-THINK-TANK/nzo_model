@@ -7,9 +7,11 @@
 // Only gas cost and total cost changed; physical results unchanged.
 // 26.12.2026: re-recorded (offline, from data/*.csv): gas volume and gas cost use one efficiency (ccgt / efficiency, 50.2% in 2025 to 60% in 2050)
 // instead of 0.2 BCM/TWh and 60.2%. Only gas cost and total cost changed.
+// 26.12.2026: re-recorded (offline): external costs per Green Book 2025 (docs/NZO_externalities.md). Only externalities and total cost changed.
+// 26.12.2026: re-recorded (offline): gas / excise is a separate parameter, deducted from the full CO2 cost in code. Changes below 0.4%.
 const REFERENCE_EXPECTED = {
   "scenario": "Base",
-  "recorded": "2026-12-26T07:16:49.519Z",
+  "recorded": "2026-12-26T08:01:21.054Z",
   "inputs": {
     "solarCapacityRefYear": 4844.887647058824,
     "solarKwToKwhYearly": 1700,
@@ -18,25 +20,25 @@ const REFERENCE_EXPECTED = {
     "windKwToKwhYearly": 2930
   },
   "results": {
-    "totalCost": 678959700684.6555,
+    "totalCost": 700361345065.2036,
     "solarCost": 101979273935.11726,
     "windCost": 3501451110.4899774,
     "storageCost": 18128856658.219124,
-    "gasCost": 402531263819.2395,
-    "externalities": 152818855161.58945,
+    "gasCost": 402532158788.5953,
+    "externalities": 174219604572.7819,
     "maxRenewableShare": 0.4543872102153335,
     "maxFossilCapacity": 30519.220765756207,
     "renewableShare_2030": 0.3195578753587957,
     "gasGeneration_2030": 66873664.61597644,
     "maxGasCapacity_2030": 16256.603475504746,
-    "totalCost_2030": 29784852947.338318,
+    "totalCost_2030": 30444128344.53811,
     "renewableShare_2040": 0.39141117685891047,
     "gasGeneration_2040": 85156270.8562909,
     "maxGasCapacity_2040": 21624.08506756442,
-    "totalCost_2040": 43681311890.90173,
+    "totalCost_2040": 45231333779.78999,
     "renewableShare_2050": 0.4543872102153335,
     "gasGeneration_2050": 100233169.32706833,
     "maxGasCapacity_2050": 25432.683971463506,
-    "totalCost_2050": 67205320406.22251
+    "totalCost_2050": 69952333717.27666
   }
 };

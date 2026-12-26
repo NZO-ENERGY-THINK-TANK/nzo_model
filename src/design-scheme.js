@@ -107,6 +107,7 @@ function applyDesignScheme() {
     if (!sheet) return;
     DESIGN_NUMBER_FORMATS[name].forEach(function(f) { sheet.getRange(f[0]).setNumberFormat(f[1]); });
   });
+  _formatTechParamValues(ss);
   _writeDemandSourceNotes(ss);
   buildDemandChart(ss);
   formatKeyframesTab();
@@ -115,7 +116,8 @@ function applyDesignScheme() {
   _clearDocsArea(ss);
   _writeMenuDocs(ss);
   var guideEnd = _writeRunGuide(ss);
-  var tableEnd = _writeSheetsTable(ss, guideEnd + 2, externalLinkRow);
+  var linksEnd = _writeDocLinks(ss, guideEnd + 2);
+  var tableEnd = _writeSheetsTable(ss, linksEnd + 2, externalLinkRow);
   _writeDependencyDiagram(ss, tableEnd);
   _applyTabOrder(ss);
   SpreadsheetApp.flush();
@@ -126,6 +128,34 @@ function applyDesignScheme() {
  * 'demand-forecast' = the forecasts in DEMAND_FORECAST_COLUMNS; 'predicted year' = 2023..2050.
  * The year list is built here, so no helper list in the sheet is needed.
  */
+/**
+ * Number format of one base_price value in 13_tech-params: unit '%' as percent, large numbers with a thousands separator,
+ * small numbers with enough decimals to show the value. Display only; the stored value does not change.
+ */
+function techParamNumberFormat(value, unit) {
+  if (typeof value !== 'number') return null;
+  if (unit === '%') return '0.0#%';
+  var size = Math.abs(value);
+  if (value === Math.round(value) || size >= 1000) return '#,##0';
+  if (size >= 100) return '#,##0.0';
+  if (size >= 1) return '0.0##';
+  return '0.0#####';
+}
+
+/** Formats the base_price column of 13_tech-params row by row (found by header name, so row and column moves do not matter). */
+function _formatTechParamValues(ss) {
+  var sheet = ss.getSheetByName(SHEET_TECH_PARAMS);
+  if (!sheet || sheet.getLastRow() < 2) return;
+  var rows = sheet.getLastRow() - 1;
+  var priceCol = FORECASTED_PARAM_HEADERS.indexOf('base_price');
+  var unitCol = FORECASTED_PARAM_HEADERS.indexOf('units');
+  var values = sheet.getRange(2, 1, rows, FORECASTED_PARAM_HEADERS.length).getValues();
+  sheet.getRange(2, priceCol + 1, rows, 1).setNumberFormats(values.map(function(r) {
+    return [techParamNumberFormat(r[priceCol], String(r[unitCol]).trim()) || 'General'];
+  })).setHorizontalAlignment('right');
+  sheet.getRange(2, 1, rows, priceCol).setHorizontalAlignment('left'); // text columns
+}
+
 /** Data source of each forecast column in 10_demand-yearly as a note on its header cell (DEMAND_FORECAST_SOURCES, by header name). Other notes are kept. */
 function _writeDemandSourceNotes(ss) {
   var sheet = ss.getSheetByName(SHEET_DEMAND_INPUT);
@@ -215,7 +245,7 @@ const DESIGN_MENU_DOCS = [
   ['Advanced → Refresh scenario charts', 'בונה מחדש את הגרפים מ-31_scenarios-yearly הקיים, בלי להריץ שוב את המודל. שומרת את סימוני התרחישים', '32_scenarios-charts'],
   ['Advanced → Update data hash', 'רושמת גרסת נתונים וחתימה (hash) של לשוניות 10–13', '_meta, _status'],
   ['Advanced → Check data status', 'בודקת שהנתונים בגליון תואמים לחתימה השמורה, ומציגה גרסת קוד וגרסת נתונים', '_status'],
-  ['Advanced → Apply design scheme', 'צובעת לשוניות, מוסיפה הגנות במצב אזהרה, וכותבת את המקרא, את תיעוד התפריט ואת מדריך ההרצה', '00_documentation']
+  ['Advanced → Apply design scheme', 'צובעת לשוניות, מוסיפה הגנות במצב אזהרה, מעצבת מספרים, וכותבת את המקרא, את תיעוד התפריט, את מדריך ההרצה ואת הקישורים לתיעוד', '00_documentation']
 ];
 
 function _writeMenuDocs(ss) {
@@ -248,6 +278,30 @@ function _writeRunGuide(ss) {
   sheet.getRange(startRow, 1, DESIGN_RUN_GUIDE.length, 2).setValues(DESIGN_RUN_GUIDE);
   [0, 6].forEach(function(i) { sheet.getRange(startRow + i, 1, 1, 2).setFontWeight('bold'); });
   return startRow + DESIGN_RUN_GUIDE.length - 1;
+}
+
+// Links to the documentation in GitHub (branch main), written below the run guide.
+const DOCS_BASE_URL = 'https://github.com/NZO-ENERGY-THINK-TANK/nzo_model/blob/main/docs/';
+const DESIGN_DOC_LINKS_TITLE = 'תיעוד ב-GitHub';
+const DESIGN_DOC_LINKS = [
+  ['NZO_core.md', 'לוגיקת המודל: קלטים, פלטים, חישובים, קבצי הקוד ומצב נוכחי'],
+  ['NZO_gas.md', 'חישוב הגז: צריכה לפי נצילות, מחיר לפי יתרת העתודה, עלות הדלק, פרמטרים ומקורות'],
+  ['NZO_externalities.md', 'עלויות חיצוניות: מחיר לטון CO2, NOx, SOx וחלקיקים, מקדמי פליטה, עלייה שנתית ומקורות'],
+  ['NZO_v2g.md', 'חישוב V2G: טעינה, פריקה מתוכננת לשעות שיא הגז, הנחות ומגבלות']
+];
+
+/** Writes the documentation links starting at startRow. Returns the last row used. */
+function _writeDocLinks(ss, startRow) {
+  var sheet = ss.getSheetByName(DESIGN_LEGEND_SHEET);
+  if (!sheet) return startRow;
+  sheet.getRange(startRow, 1).setValue(DESIGN_DOC_LINKS_TITLE).setFontWeight('bold');
+  DESIGN_DOC_LINKS.forEach(function(doc, i) {
+    var row = startRow + 1 + i;
+    sheet.getRange(row, 1).setRichTextValue(
+      SpreadsheetApp.newRichTextValue().setText(doc[0]).setLinkUrl(DOCS_BASE_URL + doc[0]).build());
+    sheet.getRange(row, 2).setValue(doc[1]);
+  });
+  return startRow + DESIGN_DOC_LINKS.length;
 }
 
 // Tab list (table of contents), organized by use case. Each group has a header row; every tab row shows its role
