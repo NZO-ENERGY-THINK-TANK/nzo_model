@@ -42,7 +42,11 @@ const SCENARIO_CHART_METRICS = [
   // refLines: horizontal reference lines (value in chart units, constant over the years), shown as extra line series in the legend.
   {column: 'gasCo2', title: 'Greenhouse gas emissions (CO2), annual (million tons)', divisor: 1e6, format: '0.0', type: 'column',
    refLines: [{label: 'יעד 2030: 30% הפחתה (26.2)', value: 26.2, color: '#000000'}, {label: 'יעד 2050: 85% הפחתה (5.6)', value: 5.6, color: '#000000'}]},
-  {column: 'newSolarCapacity', title: 'New solar installations, annual (GW)', divisor: 1000, format: '0.0', type: 'column'}
+  {column: 'newSolarCapacity', title: 'New solar installations, annual (GW)', divisor: 1000, format: '0.0', type: 'column'},
+  // Cost per kWh: sharedAxis = both charts get the same Y range (from the data of these columns), so they can be compared by eye.
+  {column: 'costPerKwh', title: 'Cost per kWh, incl. external costs (agorot)', divisor: 1, format: '0.0', sharedAxis: ['costPerKwh', 'costPerKwhNoExternal']},
+  {column: 'costPerKwhNoExternal', title: 'Cost per kWh, without external costs (agorot)', divisor: 1, format: '0.0', sharedAxis: ['costPerKwh', 'costPerKwhNoExternal']},
+  {column: 'totalCost', title: 'Total annual cost, incl. external costs (billion ILS)', divisor: 1e9, format: '0.0', type: 'column'}
 ];
 
 /** Menu action: rebuilds 32_scenarios-charts from the current 31_scenarios-yearly. */
@@ -237,7 +241,7 @@ function buildScenarioCharts() {
     refs.forEach(function(r, ri) { seriesOpts[ri] = {type: 'line', color: r.color, lineWidth: 2, lineDashStyle: [6, 4], pointSize: 0}; });
     if (refs.length) for (var si = 0; si < names.length; si++) seriesOpts[refs.length + si] = {type: m.type === 'column' ? 'bars' : 'line'};
 
-    var chart = sheet.newChart()
+    var builder = sheet.newChart()
       .setChartType(refs.length ? Charts.ChartType.COMBO : (m.type === 'column' ? Charts.ChartType.COLUMN : Charts.ChartType.LINE))
       .addRange(sheet.getRange(hdrRow, dataCol, nYears + 1, names.length + refs.length + 1))
       .setNumHeaders(1)
@@ -251,9 +255,12 @@ function buildScenarioCharts() {
       .setOption('legend.position', 'bottom')
       .setOption('width', SCENARIO_CHART_WIDTH)
       .setOption('height', SCENARIO_CHART_HEIGHT)
-      .setPosition(SCENARIO_CHARTS_FIRST_ROW - 1 + k * SCENARIO_CHART_ROWS_PER_CHART, 4, 0, 0)
-      .build();
-    charts.push(chart);
+      .setPosition(SCENARIO_CHARTS_FIRST_ROW - 1 + k * SCENARIO_CHART_ROWS_PER_CHART, 4, 0, 0);
+    if (m.sharedAxis) {
+      var axis = _sharedAxisRange(values, m.sharedAxis, m.divisor);
+      if (axis) builder.setOption('vAxis.viewWindow.min', axis.min).setOption('vAxis.viewWindow.max', axis.max);
+    }
+    charts.push(builder.build());
     dataRow = firstYearRow + nYears + 2;
   });
   charts.forEach(function(c) { sheet.insertChart(c); });
@@ -354,6 +361,23 @@ function handleScenarioChartsEdit(e) {
   var block = sheet.getRange(SCENARIO_CHARTS_FIRST_ROW, 1, SCENARIO_CHARTS_MAX_SCENARIOS, 2);
   var cur = block.getValues();
   block.offset(0, 0, SCENARIO_CHARTS_MAX_SCENARIOS, 1).setValues(cur.map(function(row) { return [row[1] === '' ? row[0] : value]; }));
+}
+
+/** Y axis range that covers the given columns of 31_scenarios-yearly (all scenarios), rounded out to multiples of 5. Null when there are no numbers. */
+function _sharedAxisRange(values, columns, divisor) {
+  var min = Infinity, max = -Infinity;
+  columns.forEach(function(name) {
+    var c = values[0].indexOf(name);
+    if (c < 0) return;
+    for (var r = 1; r < values.length; r++) {
+      var v = values[r][c];
+      if (typeof v !== 'number') continue;
+      min = Math.min(min, v / divisor);
+      max = Math.max(max, v / divisor);
+    }
+  });
+  if (min > max) return null;
+  return {min: Math.floor(min / 5) * 5, max: Math.ceil(max / 5) * 5};
 }
 
 /** 1 -> A, 27 -> AA. */

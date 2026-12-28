@@ -82,6 +82,7 @@ class Scenario{
       // Kept on the year state for the output (31_scenarios-yearly); no longer a keyframe input
       yearState.storageEfficiency = scen_data.parameters.storageEfficiency;
       yearState.storageDepthOfDischarge = scen_data.parameters.storageDepthOfDischarge;
+      yearState.demand = scen_data.parameters.totalEnergyDemandYearly; // MWh, denominator of the cost per kWh
 
       // 2. RUN SIMULATION: This calls the heavy-lifting functions (_applyDfs, _calculateStorage, etc.)
       // returns the 'yearlySummary' object we analyzed in previous steps.

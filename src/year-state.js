@@ -110,7 +110,11 @@ var YEAR_STATE_HEADERS_WITH_COSTS = ['name'].concat(YEAR_STATE_HEADERS).concat([
   'paramSet',
   // Dynamic gas price (gasFuelCost in tech-params.js). Added last, so existing columns do not move.
   'gasPriceUsd',
-  'gasReserveLeft'
+  'gasReserveLeft',
+  // Cost per kWh of demand (calculateCosts). Added last, so existing columns do not move.
+  'demand',
+  'costPerKwh',
+  'costPerKwhNoExternal'
 ]);
 
 // storageEfficiency and storageDepthOfDischarge were keyframe columns until 24.10.2026; they come from 13_tech-params now.
@@ -470,6 +474,9 @@ class YearState{
     
     // --- TOTAL SYSTEM COST ---
     this.totalCost = this.solarTotal + this.windTotal + this.storageTotal + this.gasTotal + this.externalities+this.nuclearTotal+this.wasteToEnergyTotal+this.hydrogenTotal+this.dfsTotal+this.v2gVarOpex//new*********;
+    // Generation and storage cost per kWh of demand, in agorot (ILS per MWh / 10). Not a consumer tariff: no grid, VAT, etc.
+    this.costPerKwh = this.totalCost / this.demand / 10;
+    this.costPerKwhNoExternal = (this.totalCost - this.externalities) / this.demand / 10;
     // also calculate cummulative NPV
 
     // 5. Net Present Value (NPV) Aggregation
@@ -651,7 +658,9 @@ var YEAR_STATES_UNITS = (function() {
     'newSolarCapacity', 'newWindCapacity', 'newGasCapacity', 'newHydrogenProductionCapacity', 'newGasHydrogenCapacity']);
   add('MWh', ['storageEnergy', 'v2gEnergy', 'gasGeneration', 'solarGeneration', 'windGeneration', 'nuclearGeneration', 'wasteToEnergyGeneration',
     'hydrogenGeneration', 'hydrogenImported', 'gasInToEnergy', 'solarInToEnergy', 'windInToEnergy', 'nuclearInToEnergy', 'wasteToEnergyInToEnergy',
-    'hydrogenStorage', 'storageUsage', 'v2gUsage', 'renewableConsumption', 'curtailedEnergy', 'missingEnergy', 'newStorageEnergy']);
+    'hydrogenStorage', 'storageUsage', 'v2gUsage', 'renewableConsumption', 'curtailedEnergy', 'missingEnergy', 'newStorageEnergy', 'demand']);
+  add('agorot per kWh of demand, incl. external costs', ['costPerKwh']);
+  add('agorot per kWh of demand, without external costs', ['costPerKwhNoExternal']);
   add('% (fraction, shown as percent)', ['renewableShare', 'storageEfficiency', 'storageDepthOfDischarge']);
   add('BCM', ['gasConsumption']);
   add('BCM, cumulative', ['gasCummulative']);
